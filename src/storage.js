@@ -12,7 +12,7 @@ export function restore() {
 export function persist(project) {
   localStorage.setItem(
     key + "draft",
-    JSON.stringify({ formato: "Vao/5", ...project }),
+    JSON.stringify({ formato: "Vao/6", ...project }),
   );
 }
 export function library() {

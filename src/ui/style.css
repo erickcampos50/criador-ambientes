@@ -553,3 +553,182 @@ select:focus-visible {
   padding: 8px 6px;
   font-size: 13px;
 }
+.tools {
+  display: flex;
+  gap: 5px;
+  padding: 9px 12px 3px;
+  background: #f3f8f7;
+}
+.tools button {
+  flex: 1;
+  min-height: 37px;
+  padding: 6px 3px;
+  color: var(--green);
+  font-size: 13px;
+  border-color: #c8deda;
+}
+.tools button:first-child {
+  background: var(--green);
+  color: white;
+  flex: 1.12;
+}
+.sheet {
+  width: min(96%, 570px);
+  padding: 0;
+  max-height: 94dvh;
+}
+.sheet.wide {
+  width: min(96%, 780px);
+}
+.sheet form {
+  max-height: 93dvh;
+  display: flex;
+  flex-direction: column;
+}
+.sheet-title,
+.review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sheet-title {
+  padding: 10px 17px;
+  border-bottom: 1px solid var(--line);
+}
+.sheet-title button {
+  font-size: 21px;
+  border: 0;
+  padding: 0 8px;
+}
+.formbody {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 17px 22px;
+}
+.sheet footer {
+  padding: 8px 16px;
+  background: #edf6f4;
+}
+.sheet footer .row {
+  margin: 0;
+}
+.sheet footer span {
+  display: block;
+  color: #923c19;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.sheet .pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.sheet .tick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.tick input {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  flex: none;
+  margin: 0;
+}
+.sheet details,
+.sheet .summary {
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: #f0f6f4;
+  margin: 9px 0;
+  overflow-wrap: anywhere;
+}
+.sheet summary {
+  font-weight: 650;
+  color: var(--green);
+  cursor: pointer;
+  font-size: 14px;
+}
+.sheet .summary,
+.sheet .compare {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.sheet .row {
+  align-items: end;
+}
+.sheet .row button {
+  padding-inline: 4px;
+}
+.sheet button.plus-open {
+  flex: 0.76;
+  font-size: 13px;
+}
+.sheet .row label {
+  min-width: 0;
+}
+.sheet select {
+  padding-inline: 6px;
+}
+.sheet article {
+  border-top: 1px solid var(--line);
+  padding: 9px 0;
+}
+.sheet article details {
+  background: #fff3e5;
+}
+.sheet article summary {
+  color: #91491f;
+  font-weight: 550;
+}
+.sheet article .tick {
+  font-size: 15px;
+  color: #174b44;
+}
+.review-head button {
+  flex: none;
+  font-size: 13px;
+  color: var(--green);
+}
+#checks {
+  max-height: 35dvh;
+  overflow: auto;
+  padding-right: 4px;
+}
+#counter {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--green);
+  padding: 6px 0;
+}
+#batch > summary {
+  padding: 5px;
+}
+.sheet [name="query"] {
+  margin-top: 6px;
+}
+#batch input[type="number"] {
+  padding-inline: 4px;
+}
+@media (max-width: 400px) {
+  .tools button {
+    font-size: 12px;
+  }
+  .bar button {
+    padding-inline: 6px !important;
+    font-size: 12px;
+  }
+  .sheet .formbody {
+    padding: 12px;
+  }
+  .sheet-title h2 {
+    font-size: 19px;
+  }
+  .sheet .tick {
+    font-size: 13px;
+  }
+}

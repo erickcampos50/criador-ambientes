@@ -1,4 +1,11 @@
-import { openingTypes, porous, openArea, validType, fits } from "./openings.js";
+import {
+  intersects,
+  openingTypes,
+  porous,
+  openArea,
+  validType,
+  fits,
+} from "./openings.js";
 import { area, edges, names, validShape } from "./footprint.js";
 export const faces = ["Frente", "Direita", "Fundos", "Esquerda"];
 export function room(w = 5, d = 4, h = 2.8) {
@@ -57,7 +64,43 @@ export function space(m, i, k) {
     gap = rnd(w);
     x = 0;
   }
-  if (gap < (k === "Vão livre" ? 0.2 : 0.4)) return null;
+  if (gap < (k === "Vão livre" ? 0.2 : 0.4)) {
+    const [width, high, base] = openingTypes[k];
+    const o = {
+      tipo: k,
+      largura: Math.min(width, rnd(w - 0.1)),
+      altura: high,
+      peitoril: base,
+      x: 0.05,
+      ...(porous({ tipo: k }) ? { livrePct: 50 } : {}),
+    };
+    const ys =
+      k === "Porta"
+        ? [0]
+        : [
+            base,
+            0,
+            ...p.aberturas.flatMap((a) => [
+              rnd(a.peitoril + a.altura + 0.05),
+              rnd(a.peitoril - high - 0.05),
+            ]),
+          ];
+    for (const y of ys)
+      for (const x of [
+        0.05,
+        ...p.aberturas.flatMap((a) => [a.x, rnd(a.x + a.largura + 0.05)]),
+      ]) {
+        o.x = x;
+        o.peitoril = y;
+        if (
+          y >= 0 &&
+          fits(o, x, w, m.altura) &&
+          p.aberturas.every((a) => !intersects(a, o))
+        )
+          return o;
+      }
+    return null;
+  }
   const [width, altura, peitoril] = openingTypes[k];
   const b = Math.min(gap, width);
   return {
@@ -96,12 +139,7 @@ export function valid(m) {
             num(a.largura, 0.2, len(m, i)) &&
             num(a.peitoril, 0, m.altura) &&
             (a.tipo !== "Porta" || a.peitoril === 0) &&
-            p.aberturas.every(
-              (b, k) =>
-                (b && j === k) ||
-                b?.x >= a.x + a.largura + 0.04999 ||
-                a.x >= b?.x + b?.largura + 0.04999,
-            ),
+            p.aberturas.every((b, k) => b && (j === k || !intersects(a, b))),
         ),
     )
   );

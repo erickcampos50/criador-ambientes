@@ -1,4 +1,4 @@
-import { fits } from "./openings.js";
+import { fits, intersects } from "./openings.js";
 import { contacts, interval } from "./geometry.js";
 import { edges } from "./footprint.js";
 import { rnd } from "./room.js";
@@ -82,9 +82,7 @@ export function sync(rs) {
           issue();
           continue;
         }
-        const conflict = q.aberturas.find(
-          (z) => z.x < x + o.largura + 0.04999 && x < z.x + z.largura + 0.04999,
-        );
+        const conflict = q.aberturas.find((z) => intersects(z, { ...o, x }));
         if (conflict) {
           issue();
           continue;
@@ -186,6 +184,7 @@ export function thermalParts(rooms, n, f) {
     remainder -= net;
     return { area: Math.max(0, net), termica: t.termica, vizinho: t.vizinho };
   });
-  if (remainder > 0.000001) parts.push({ area: remainder, termica: p.termica });
+  if (remainder > 0.000001)
+    parts.push({ area: remainder, termica: p.externa || p.termica });
   return parts;
 }

@@ -1,4 +1,4 @@
-# Vão 5.1
+# Vão 6.0
 
 Editor 3D de ambientes para levantamentos de campo. Permite descrever a geometria e as propriedades térmicas de uma sala ou de vários pavimentos. Funciona no navegador, sem cadastro ou envio dos levantamentos para um servidor.
 
@@ -6,7 +6,50 @@ Editor 3D de ambientes para levantamentos de campo. Permite descrever a geometri
 
 Abra o arquivo `index.html` em um navegador com WebGL 2. Esse arquivo inclui o aplicativo completo, com Three.js incorporado. No celular, abra no navegador em vez da prévia de documentos do gerenciador de arquivos.
 
-## Primeiro levantamento
+## O que mudou na versão 6.0
+
+O número ao lado de **Revisão** indica quantos ambientes ainda têm pelo menos uma pendência. É possível salvar uma vistoria incompleta e voltar a ela mais tarde. Faça uma cópia do JSON anterior antes de começar. Os arquivos gravados na versão 6 não abrem na versão 5.
+
+### Um quarto durante a vistoria
+
+1. Abra **Vistoria rápida**. Preencha as três dimensões internas, o azimute da frente, o piso, a cobertura e o que há do outro lado de cada face. A orientação vale para todo o prédio. A indicação manual de vizinho vale para a parcela sem contato geométrico.
+2. Selecione parede e elemento, toque em **Adicionar** e ajuste a posição. Uma grelha pode ficar sob uma janela. Dois vãos precisam de pelo menos 5 cm de separação na horizontal ou na vertical.
+3. Registre a fonte das dimensões e a confiança nas medidas. Em **Origem de cada parâmetro**, registre separadamente o que veio da planta e o que foi medido ou estimado. Cada abertura tem fonte própria. **Salvar vistoria** reúne as edições em uma operação de histórico.
+4. Abra **Uso e zona** para registrar pessoas, iluminação e equipamentos em watts totais, vazões em m³/h, temperatura, umidade, horário e observações. Deixe vazio o dado desconhecido. Zero indica ausência de contribuição.
+5. Salve o projeto em JSON. Use **Revisão** para localizar o que ficou pendente e **Ficha** para conferir as áreas.
+
+Para avaliar o tempo em campo, registre separadamente a medição física, o preenchimento e a conferência. Testes automáticos de interface não medem esse tempo.
+
+### Um bloco de salas de aula
+
+- Ao duplicar um pavimento, confirme a adaptação para numerar a cópia, diferenciar suas zonas e vincular as lajes coincidentes. Cancelar a adaptação mantém uma cópia literal. **Desfazer** remove o andar recém-criado.
+- Em **Revisão**, filtre por nome, zona, pavimento ou pendência. **Marcar visíveis** adiciona as linhas à seleção. A seleção permanece ao mudar o filtro. Use **Limpar** para recomeçar.
+- Em **Ações em lote**, numere por andar e tipo, ajuste o pé-direito, vincule lajes, copie um perfil de uso, agrupe zonas ou aplique condições e materiais por orientação. Os setores N, L, S e O têm 90° de abrangência. O filtro de fachada vale para paredes e vidros. Os pisos e tetos recebem alterações somente onde sobra área sem laje vinculada.
+- O controle de preservação mantém condições e materiais já preenchidos. Para proteger também nome, altura e perfil de uma sala excepcional, marque **Preservar este ambiente nas ações em lote** em sua vistoria. Confira a prévia e aplique. Uma operação de **Desfazer** recupera o lote.
+- Antes de mover ou redimensionar, confira o aviso de salas deslocadas, vínculos perdidos e superfícies descobertas. Por exemplo, afastar 1 cm um corredor ligado por seis portas pode desvincular as seis cópias. Cancele a alteração ou use **Revisão → Encaixar** na linha do corredor. **Manter folga** registra a separação como intencional para aquela posição. A área sem vizinho exige uma condição de contorno própria.
+
+### Biblioteca, espaços conjugados e laboratórios
+
+Em **Cobertura** ou **Ficha**, abra **Laje entre pisos** pelo ambiente inferior. A coincidência em planta é uma proposta. Confirme o contato depois de conferir a cota ou edite a composição da laje para confirmar. A vinculação é por ambiente inferior e se aplica às projeções coincidentes e alinhadas. No exemplo de um salão de 96 m² e acervo de 48 m² sobre metade dele, a laje usa 48 m² e a cobertura original segue valendo nos outros 48 m². **Desvincular** restaura as condições originais.
+
+Uma zona em branco mantém controle individual. Dê o mesmo nome de zona a ambientes que compartilham controle e ar, como estar e cozinha integrados. Uma passagem interna é contabilizada uma vez no resumo da zona. Aberturas entre zonas indicam o destino. Ambientes com horários ou metas incompatíveis devem ser separados ou revisados. Para laboratórios iguais com usos distintos, copie o perfil e ajuste equipamentos, exaustão e reposição. A revisão avisa quando a exaustão supera a soma de ar externo e reposição registrados.
+
+### Ensaio com EnergyPlus 25.1
+
+1. Abra **Revisão → EnergyPlus**. Resolva os conflitos de vãos e as folgas. Confirme lajes e cotas. Preencha os dados do dia de projeto. As condições iniciais são fictícias. Confira todas as hipóteses apresentadas antes de baixar o epJSON. Salve também o JSON editável com as condições do ensaio.
+2. Com o EnergyPlus 25.1 instalado no computador, execute na pasta do arquivo, usando uma pasta de saída nova para cada ensaio.
+
+```sh
+energyplus -d saida vao.epJSON
+```
+
+3. Verifique a conclusão e os avisos em `saida/eplusout.err`. No mesmo painel do Vão, abra `saida/eplusout.csv`. O leitor confere identificadores do modelo, colunas e os 144 intervalos de dez minutos. Mostra o pico total de cada zona climatizada e o maior valor da soma das potências no mesmo instante. Alterações feitas diretamente no epJSON não são rastreadas pelo editor.
+
+O ensaio usa resfriamento ideal durante um dia de verão com céu limpo, uma faixa de operação diária por zona e atividade geral por pessoa. As cargas internas e o sistema usam o mesmo horário. A exportação admite perfis incompletos com confirmação explícita. Potências, pessoas e vazões em branco entram como zero. Sem horário, assume operação contínua. Sem definição de climatização, adota resfriamento ideal. Há modelos de exemplo para materiais ausentes. Superfícies sem vizinho modelado podem ficar adiabáticas conforme indicado no painel.
+
+A cobertura é plana no cálculo e o brise é aproximado por uma proteção horizontal. Divisórias na mesma zona usam massa interna pela área líquida de uma face. O ensaio não calcula infiltração ou escoamento por vãos permanentes. Na envoltória e entre zonas, estes vãos ficam fechados por parede equivalente. Apenas o ar externo informado para a zona climatizada alimenta o sistema ideal. Exaustão e reposição especiais ficam no cadastro para análise separada. Confira essas simplificações antes de interpretar o resultado, sobretudo em laboratórios e ambientes com ventilação permanente. O ensaio não seleciona equipamentos.
+
+## Edição pela cena 3D
 
 1. Em **Sala**, informe as medidas internas em metros. O azimute da frente vale para todos os andares e independe da posição da câmera. O norte corresponde a 0° e o leste a 90°.
 2. Toque em uma parede para pausar o giro e adicionar um vão. A posição é medida da esquerda para a direita para quem olha de fora. Em **Paredes**, também é possível copiar os vãos de uma face e colá-los em outra, ou adicionar proteção solar.
@@ -53,13 +96,13 @@ Abra **Propriedades térmicas** para editar uma parede, porta, janela, piso ou c
 
 Para camadas em série, R inclui as resistências superficiais, U = 1/R e UA = U × área. A capacidade por área soma espessura × densidade × calor específico das camadas com massa. O resultado é parcial para camadas com apenas a resistência informada. A ficha desconta os vãos e separa os trechos de parede por vizinho. Piso e cobertura usam a projeção horizontal. Confira os filmes superficiais e a ordem das camadas conforme a situação.
 
-UA é uma condutância em W/K. O editor não calcula carga térmica, não simula o solo ou o entreforro e não executa o EnergyPlus.
+UA é uma condutância em W/K. O navegador prepara o modelo e lê o resultado de uma execução externa do EnergyPlus.
 
 ## Arquivos e recuperação
 
 - O editor tenta manter o último projeto no armazenamento local do navegador após cada alteração confirmada. A recuperação depende do navegador, do perfil, do endereço ou caminho do arquivo e do espaço disponível. Uma nova sessão, outro arquivo, limpeza de dados ou navegação privada podem impedir a recuperação. Faça cópias em JSON regularmente.
 - O JSON inclui os dados aplicados ao projeto. A biblioteca de itens reutilizáveis fica no navegador. Desfazer e refazer têm histórico de até 40 operações na sessão atual.
-- O formato `Vao/5` mantém os dados editáveis em `levels`, `floor` e `active`. Os índices começam em zero. Os vínculos e o resumo são derivados da geometria. São aceitos também `Sala/1`, `Vao/2` e `Vao/4`. Os módulos antigos em L e U continuam separados para preservar a modelagem original. O limite de abertura é de 50 MB. Sobreposições no mesmo andar são recusadas.
+- O formato `Vao/6` mantém os dados editáveis em `levels`, `floor` e `active`. Os índices começam em zero. Os vínculos e o resumo são derivados da geometria. A exportação inclui zonas, revisão e condições climáticas quando registradas. São aceitos também `Sala/1`, `Vao/2`, `Vao/4` e `Vao/5`. Os módulos antigos em L e U continuam separados para preservar a modelagem original. O limite de abertura é de 50 MB. Sobreposições no mesmo andar são recusadas.
 
 ## Desenvolvimento
 
@@ -69,9 +112,10 @@ Use Node.js 22 ou posterior. Na raiz do repositório, execute
 npm ci
 npm run check
 npm run test:browser
+npm run test:workflows
 ```
 
-O último comando usa o Chrome instalado. Para outro executável Chromium, defina `CHROME_PATH`. A variável opcional `SHOTS` indica uma pasta existente para capturas de teste.
+Os dois últimos comandos usam o Chrome instalado. Defina `ENERGYPLUS` com o caminho do executável 25.1 para incluir simulação e leitura do CSV no último teste. Para outro executável Chromium, defina `CHROME_PATH`. A variável opcional `SHOTS` indica uma pasta existente para capturas de teste.
 
 | Caminho | Responsabilidade |
 |---|---|
@@ -80,6 +124,7 @@ O último comando usa o Chrome instalado. Para outro executável Chromium, defin
 | src/domain/geometry.js | Projeções, contatos, colisões e totais |
 | src/domain/shared.js | Vínculos, cópias e áreas opacas por trecho |
 | src/domain/room.js, thermal.js e project.js | Ambientes, materiais, validação, histórico e formato do arquivo |
+| src/domain/review.js e energy.js | Revisão, lotes, zonas, lajes, epJSON e leitura do CSV |
 | src/storage.js | Rascunho e biblioteca local |
 | src/render | Cena Three.js e planta SVG |
 | src/ui | Painéis, formulários e estilos |

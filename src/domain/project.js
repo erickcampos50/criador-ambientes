@@ -1,3 +1,5 @@
+import { validClimate } from "./energy.js";
+import { diagnosis, validMeta } from "./review.js";
 import { sync } from "./shared.js";
 import { valid } from "./room.js";
 import { layout, describe, projection } from "./geometry.js";
@@ -24,6 +26,7 @@ export function readProject(raw) {
   const data = JSON.parse(raw);
   let levels;
   switch (data?.formato) {
+    case "Vao/6":
     case "Vao/5":
     case "Vao/4":
       levels = data.levels;
@@ -43,6 +46,7 @@ export function readProject(raw) {
     for (const [index, r] of rs.entries()) {
       if (
         !valid(r) ||
+        !validMeta(r) ||
         typeof r.nome !== "string" ||
         !Number.isFinite(r.x) ||
         !Number.isFinite(r.y) ||
@@ -70,11 +74,23 @@ export function readProject(raw) {
     Number.isInteger(data.active) && levels[floor][data.active]
       ? data.active
       : 0;
-  return { levels, floor, active };
+  if (data.clima !== undefined && !validClimate(data.clima))
+    throw Error("Clima inválido");
+  return {
+    levels,
+    floor,
+    active,
+    ...(data.clima ? { clima: data.clima } : {}),
+  };
 }
 
 export function exportProject(state) {
-  return { formato: "Vao/5", ...state, resumo: describe(state.levels) };
+  return {
+    formato: "Vao/6",
+    ...state,
+    resumo: describe(state.levels),
+    ...diagnosis(state.levels),
+  };
 }
 export function historyStack(limit = 40) {
   const past = [],

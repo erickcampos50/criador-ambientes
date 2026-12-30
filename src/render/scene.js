@@ -1,3 +1,4 @@
+import { opaque } from "../domain/openings.js";
 import { pitched } from "../domain/constructions.js";
 import { isFree, porous, ventilated } from "../domain/openings.js";
 import { edges, strips } from "../domain/footprint.js";
@@ -180,7 +181,7 @@ export function init(el, select, stop) {
       function part(x, b, base, t) {
         box(g, wall, x + b / 2 - L / 2, base + t / 2, 0.06, b, t, 0.12, paint);
       }
-      let r = -0.06;
+      for (const rect of opaque(L, h, p.aberturas, 0.06)) part(...rect);
       for (let o of [...p.aberturas].sort((a, b) => a.x - b.x)) {
         let j = p.aberturas.indexOf(o),
           hit = [i, j],
@@ -189,10 +190,6 @@ export function init(el, select, stop) {
           z = o.peitoril,
           x = o.x + b / 2 - L / 2,
           y = z + t / 2;
-        part(r, o.x - r, 0, h);
-        part(o.x, b, 0, z);
-        part(o.x, b, z + t, h - z - t);
-        r = o.x + b;
         let f = sel === i && idx === j ? accent : ink;
         if (ventilated(o)) {
           // The clear area is pickable without adding a leaf, glass or shadows.
@@ -267,7 +264,7 @@ export function init(el, select, stop) {
           box(g, hit, x + b * 0.31, y, 0.15, 0.045, 0.22, 0.065, ink);
         }
       }
-      part(r, L + 0.06 - r, 0, h);
+
       // Break the cap wherever a full-height opening meets the top.
       let cursor = -0.06;
       const cap = (end) =>

@@ -1,3 +1,7 @@
+import { survey, usePanel } from "./ui/survey.js";
+import { review, verticalTools, verticalInfo } from "./ui/review.js";
+import { changeReport, inspect, surface, batch, id } from "./domain/review.js";
+import { energyPanel } from "./ui/energy.js";
 import { roofPanel } from "./ui/roof.js";
 import { persist, restore } from "./storage.js";
 import { area, edges, recess } from "./domain/footprint.js";
@@ -41,7 +45,8 @@ const overlay = document.createElement("div");
 overlay.className = "plan";
 $("stage").append(overlay);
 const marked = new Set();
-const state = () => ({ levels, floor, active });
+let clima;
+const state = () => ({ levels, floor, active, ...(clima ? { clima } : {}) });
 const badge = document.createElement("small");
 badge.id = "draft";
 badge.setAttribute("role", "status");
@@ -80,22 +85,44 @@ function load(k, n = 0) {
   go(4, 0);
   if (warnings.length) say(warnings[0]);
 }
-function resolve(n) {
-  const before = rooms.map((r) => [r.x, r.y]);
-  push(rooms, n);
-  const count = rooms.filter(
-    (r, k) => r.x !== before[k][0] || r.y !== before[k][1],
-  ).length;
-  if (count)
-    say(count + " vizinho(s) reposicionado(s). Use Desfazer para reverter.");
+function stageChange(next, k, n) {
+  const rs = next[k];
+  push(rs, n);
+  sync(rs);
+  const changes = changeReport(levels, k, rs, n);
+  return (
+    !changes.length ||
+    confirm(
+      "Confira antes de aplicar\n\n" +
+        changes.join("\n") +
+        "\n\nAplicar a alteração?",
+    )
+  );
+}
+function commit(next, n, k = floor) {
+  if (n != null && !stageChange(next, k, n)) return false;
+  next.forEach(sync);
+  snapshot();
+  levels = next;
+  const previous = tab,
+    previousFace = i;
+  load(floor, active);
+  if (previous !== 4) go(previous, previousFace);
+  return true;
 }
 function place(n, d) {
   if (!valid({ ...rooms[n], ...d }))
     return (say("Confira medidas e aberturas."), render());
   if (Object.keys(d).some((key) => rooms[n][key] !== d[key])) {
+    const next = structuredClone(levels);
+    const target = next[floor][n];
+    for (const key of ["largura", "profundidade"])
+      if (target.fontes && d[key] != null && target[key] !== d[key])
+        target.fontes[key] = "A confirmar";
+    Object.assign(target, d);
+    if (!stageChange(next, floor, n)) return render();
     snapshot();
-    Object.assign(rooms[n], d);
-    resolve(n);
+    levels = next;
   }
   load(floor, n);
 }
@@ -121,7 +148,6 @@ function insert(f, type = "Sala") {
   const inset = type === "Sala" && recess(m, f);
   if (inset && (rnd(inset.largura) < 1 || rnd(inset.profundidade) < 1))
     return say("O recuo precisa ter pelo menos 1 m em cada direção.");
-  snapshot();
   let c =
     type === "Cópia"
       ? copySelection(rooms, [active])[0]
@@ -143,9 +169,18 @@ function insert(f, type = "Sala") {
       Object.fromEntries(Object.entries(inset).map(([k, v]) => [k, rnd(v)])),
     );
   if (!rooms.length) c.x = c.y = 0;
-  rooms.push(c);
-  resolve(rooms.length - 1);
-  load(floor, rooms.length - 1);
+  const next = structuredClone(levels);
+  if (type === "Cópia") {
+    const base = c.nome.replace(/\s*\d+$/, "").trim() || "Sala";
+    let counter = 1;
+    while (levels.flat().some((r) => r.nome === c.nome))
+      c.nome = base + " " + (floor + 1) + String(counter++).padStart(2, "0");
+  }
+  next[floor].push(c);
+  if (!stageChange(next, floor, rooms.length)) return;
+  snapshot();
+  levels = next;
+  load(floor, next[floor].length - 1);
 }
 function shape(n) {
   snapshot();
@@ -165,6 +200,7 @@ function demo() {
   if (!confirm("Abrir exemplo em outro projeto? Desfazer recupera o anterior."))
     return;
   snapshot();
+  clima = undefined;
   levels = [0, 1, 2].map((k) => {
     let rs = [];
     for (let n = 0; n < 4 - k; n++) {
@@ -197,8 +233,27 @@ function stack(t) {
             rooms.map((_, n) => n).filter((n) => marked.has(n)),
           );
   if (t === 2 && !a.length) return say("Selecione ambientes na lista abaixo.");
+  let next = structuredClone(levels);
+  next.splice(floor + 1, 0, a);
+  next.forEach(sync);
+  if (
+    a.length &&
+    confirm(
+      "Adaptar o novo piso? Os ambientes serão numerados e as lajes coincidentes serão vinculadas. Zonas copiadas recebem o sufixo do novo andar. Ambientes protegidos serão preservados. Cancelar mantém uma cópia literal.",
+    )
+  ) {
+    const keys = a.map((_, n) => id(floor + 1, n));
+    next = batch(next, keys, { number: true, keep: true }).next;
+    next[floor + 1].forEach((r) => {
+      if (!r.protegido && r.uso?.zona) r.uso.zona += " P" + (floor + 1);
+    });
+    next = batch(next, [...keys, ...rooms.map((_, n) => id(floor, n))], {
+      link: "sim",
+      keep: true,
+    }).next;
+  }
   snapshot();
-  levels.splice(floor + 1, 0, a);
+  levels = next;
   map = false;
   mode = 1;
   load(floor + 1);
@@ -256,6 +311,16 @@ function edit(fn, k = j, keep = false, thermalEdit = false) {
   }
   const trial = structuredClone(rooms);
   const current = copy.paredes[i].aberturas[k];
+  const original = m.paredes[i].aberturas[j];
+  if (
+    original &&
+    current?.fonteMedida &&
+    j === k &&
+    ["x", "largura", "altura", "peitoril"].some(
+      (key) => current[key] !== original[key],
+    )
+  )
+    current.fonteMedida = "A confirmar";
   try {
     prepareEdit(trial, active, i, copy, thermalEdit);
   } catch (e) {
@@ -263,19 +328,42 @@ function edit(fn, k = j, keep = false, thermalEdit = false) {
     render(true);
     return;
   }
+  trial[active] = copy;
+  if (
+    ["largura", "profundidade", "altura", "alaE", "alaD", "base"].some(
+      (key) => m[key] !== copy[key],
+    )
+  ) {
+    const next = levels.slice();
+    next[floor] = trial;
+    if (!stageChange(next, floor, active)) {
+      render(true);
+      return;
+    }
+  }
+  for (const key of [
+    "largura",
+    "profundidade",
+    "altura",
+    "alaE",
+    "alaD",
+    "base",
+    "azimute",
+    "topo",
+    "piso",
+  ])
+    if (copy.fontes && copy[key] !== m[key]) copy.fontes[key] = "A confirmar";
+  if (thermalEdit) delete copy.paredes[i].externa;
   snapshot();
   const old = m;
   rooms = levels[floor] = trial;
   m = copy;
   rooms[active] = m;
-  if (
-    ["largura", "profundidade", "alaE", "alaD", "base"].some(
-      (key) => old[key] !== m[key],
-    )
-  )
-    resolve(active);
   if (old.azimute !== m.azimute)
-    for (let r of levels.flat()) r.azimute = m.azimute;
+    for (const r of levels.flat()) {
+      r.azimute = m.azimute;
+      if (r.fontes) r.fontes.azimute = "A confirmar";
+    }
   const warnings = sync(rooms);
   j = current ? copy.paredes[i].aberturas.indexOf(current) : k;
   if (warnings.length) say(warnings[0]);
@@ -368,6 +456,7 @@ function render(keep = false) {
   $("undo").disabled = !history.canUndo;
   $("redo").disabled = !history.canRedo;
   if (tab === 0) {
+    const below = surface(levels, floor, active, false);
     s =
       '<div class="row" style="margin-top:0;align-items:center">' +
       title("Dimensões") +
@@ -400,20 +489,43 @@ function render(keep = false) {
       "<h3>Implantação</h3>" +
       row(
         field("Azimute geral (°)", "azimute", m.azimute, 0, 359.99) +
-          options("Abaixo do piso", "piso", bases, m.piso),
+          (below.rest
+            ? options(
+                below.linked
+                  ? "Base restante ( " + num(below.rest) + " m² )"
+                  : "Abaixo do piso",
+                "piso",
+                bases,
+                m.piso,
+              )
+            : note(
+                "Laje sobre pavimento inferior · " + num(below.linked) + " m²",
+              )),
       ) +
       note(
         "Norte = 0°, leste = 90°. O azimute vale para todos os andares. Girar a câmera não o altera. Medidas internas, em metros.",
       );
-    s +=
-      btn(
-        "Piso · propriedades térmicas ↗",
-        () =>
-          thermal("Piso", area(m), m.pisoTermico, (d) =>
-            edit((r) => (r.pisoTermico = d), j, true),
-          ),
-        "item sel",
-      ) + (m.pisoTermico ? note(summary(m.pisoTermico, area(m))) : "");
+    if (below.rest)
+      s +=
+        btn(
+          "Piso · propriedades térmicas ↗",
+          () =>
+            thermal(
+              "Piso",
+              surface(levels, floor, active, false).rest,
+              m.pisoTermico,
+              (d) => edit((r) => (r.pisoTermico = d), j, true),
+            ),
+          "item sel",
+        ) +
+        (m.pisoTermico
+          ? note(
+              summary(
+                m.pisoTermico,
+                surface(levels, floor, active, false).rest,
+              ),
+            )
+          : "");
     s +=
       '<label>Nome do ambiente<input type="text" maxlength="60" id="label"></label>';
   } else if (tab === 4) {
@@ -466,11 +578,27 @@ function render(keep = false) {
         );
       },
       (data) => edit((r) => (r.tetoTermico = data), -1, true),
+      surface(levels, floor, active, true).rest,
     );
   } else {
     s = reportPanel(ui, ctx, go);
   }
+  const issues = inspect(levels);
+  $("review").textContent =
+    "Revisão · " + issues.filter((a) => a.items.length).length;
+  $("quick").disabled = $("usage").disabled = !rooms.length;
+  const upper =
+    tab === 2 || tab === 3 ? surface(levels, floor, active, true) : null;
+  if (upper?.total)
+    s =
+      '<button id="vertical" class="item sel">Laje entre pisos · ' +
+      num(upper.total) +
+      " m² ↗</button>" +
+      s;
+  if (tab === 3 || tab === 2) s += verticalInfo(levels, floor, active);
   updatePanel(P, s, keep);
+  if ($("vertical"))
+    $("vertical").onclick = () => verticalTools(state(), commit);
   P.querySelectorAll("[data-room]").forEach(
     (el) =>
       (el.onchange = () =>
@@ -534,6 +662,31 @@ function render(keep = false) {
     $("cut").style.display = "none";
   } else view.build(m, tab === 1 ? i : -1, j, cut);
 }
+$("quick").onclick = () => {
+  spin(false);
+  survey(state(), commit);
+};
+$("usage").onclick = () => {
+  spin(false);
+  usePanel(state(), commit);
+};
+$("review").onclick = () => {
+  spin(false);
+  review(state(), {
+    commit,
+    locate: (k, n) => {
+      load(k, n);
+      go(3);
+    },
+    energy: () =>
+      energyPanel(state(), (c) => {
+        if (JSON.stringify(c) !== JSON.stringify(clima)) {
+          snapshot();
+          clima = c;
+        }
+      }),
+  });
+};
 $("spin").onclick = () => spin(!moving);
 $("front").onclick = () => {
   spin(false);
@@ -558,6 +711,7 @@ function travel(direction) {
     f = i;
   queueSave();
   levels = h.levels;
+  clima = h.clima;
   load(h.floor, h.active);
   if (t !== 4) go(t, f);
 }
@@ -596,6 +750,7 @@ $("local").onchange = async (e) => {
     const next = readProject(await file.text());
     snapshot();
     levels = next.levels;
+    clima = next.clima;
     map = cut = false;
     mode = 0;
     load(next.floor, next.active);
@@ -624,6 +779,7 @@ for (let [nome, w, d, h] of [
     m = { ...room(w, d, h), nome };
     rooms = layout([m]);
     levels = [rooms];
+    clima = undefined;
     floor = 0;
     active = 0;
     marked.clear();
@@ -638,6 +794,7 @@ try {
   const saved = restore();
   if (saved) {
     levels = saved.levels;
+    clima = saved.clima;
     load(saved.floor, saved.active);
     if (levels.length === 1 && rooms.length === 1) go(0);
     badge.textContent = "Rascunho restaurado";

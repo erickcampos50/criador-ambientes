@@ -1,3 +1,6 @@
+import { surface } from "../domain/review.js";
+import { esc } from "./survey.js";
+import { separateHeight } from "../domain/openings.js";
 import { isFree, openArea, porous, ventilated } from "../domain/openings.js";
 import { thermal, summary } from "./thermal.js";
 import { names, edges, recess } from "../domain/footprint.js";
@@ -185,7 +188,8 @@ export function wallPanel(
       let left = margin,
         right = l - o.largura - margin;
       for (let a of p.aberturas)
-        if (a.x < o.x) left = Math.max(left, a.x + a.largura + 0.05);
+        if (separateHeight(o, a)) continue;
+        else if (a.x < o.x) left = Math.max(left, a.x + a.largura + 0.05);
         else if (a.x > o.x) right = Math.min(right, a.x - o.largura - 0.05);
       s +=
         '<input aria-label="Posição" id="range" type="range" min="' +
@@ -349,7 +353,7 @@ export function wallPanel(
     );
   }
   if (j !== -2 && !ventilated(o) && (o || f.opaca_m2 > 0)) {
-    let target = o || { termica: effective(m, i) },
+    let target = o || { termica: p.externa || effective(m, i) },
       A = o ? o.largura * o.altura : f.opaca_m2;
     let link =
       btn(
@@ -412,9 +416,13 @@ export function reportPanel({ btn, title, note }, ctx, go) {
       " m²</b><br>Inclui passagens e a fração aberta de grelhas e cobogós. A área opaca exclui a peça inteira.</div>";
   s +=
     '<p class="hint">Topo · ' +
-    m.topo +
+    (surface(levels, floor, ctx.active, true).rest
+      ? m.topo
+      : "Pavimento acima") +
     "<br>Piso · " +
-    m.piso +
+    (surface(levels, floor, ctx.active, false).rest
+      ? m.piso
+      : "Pavimento inferior") +
     "<br>Azimute inicial de 0° e medidas de partida são exemplos. Confira antes de usar.</p>";
   m.paredes.forEach((p, n) => {
     s +=
@@ -463,11 +471,30 @@ export function reportPanel({ btn, title, note }, ctx, go) {
         num(upper) +
         " m². Confira altura e cobertura.",
     );
-  for (const [title, data] of [
-    ["Piso", m.pisoTermico],
-    ["Cobertura", m.tetoTermico],
-  ])
-    if (data) s += note(title + " · " + summary(data, q.piso_m2));
+  for (const [title, data, up] of [
+    ["Piso", m.pisoTermico, false],
+    ["Cobertura", m.tetoTermico, true],
+  ]) {
+    const size = surface(levels, floor, ctx.active, up).rest;
+    if (data && size) s += note(title + " · " + summary(data, size));
+  }
+  if (m.uso)
+    s += note(
+      "Zona · " +
+        esc(m.uso.zona || "Individual") +
+        " · " +
+        esc(m.uso.estado) +
+        "<br>" +
+        (m.uso.pessoas ?? "—") +
+        " pessoas · Luz " +
+        (m.uso.luz ?? "—") +
+        " W · Equipamentos " +
+        (m.uso.equip ?? "—") +
+        " W<br>" +
+        esc(m.uso.notas),
+    );
+  if (m.fontes)
+    s += note("Confiança · " + esc(m.confianca) + " · " + esc(m.observacao));
   const properties = m.paredes.flatMap((p, n) => [
     ...breakdown(ctx, n).map((line) => faces[n] + " · " + line),
     ...p.aberturas.flatMap((o, index) =>

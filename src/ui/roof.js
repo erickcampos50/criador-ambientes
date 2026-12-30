@@ -9,9 +9,15 @@ import {
 } from "../domain/constructions.js";
 import { thermal, summary } from "./thermal.js";
 
-export function roofPanel({ title, note, row, btn }, m, change, save) {
+export function roofPanel(
+  { title, note, row, btn },
+  m,
+  change,
+  save,
+  surface = area(m),
+) {
   const current = pitched[m.topo];
-  const surface = area(m);
+
   const choice = (label, selected, next) =>
     btn(
       label + (selected ? " ✓" : ""),
@@ -24,6 +30,19 @@ export function roofPanel({ title, note, row, btn }, m, change, save) {
     title("Acima da sala") +
     note(
       "O pé-direito vai até a face interna do teto. As áreas usam a projeção horizontal.",
+    );
+  if (!surface)
+    return (
+      s +
+      note(
+        "Toda a área está vinculada ao pavimento superior. Edite a laje pelo botão acima.",
+      )
+    );
+  if (surface < area(m) - 0.0001)
+    s += note(
+      "A escolha abaixo vale para os " +
+        surface.toLocaleString("pt-BR") +
+        " m² sem laje vinculada.",
     );
   s += row(
     choice("Telhado", !!current, roofName("Fibrocimento", "Forro PVC")) +
