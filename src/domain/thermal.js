@@ -1,3 +1,4 @@
+import { ventilated } from "./openings.js";
 export function layer(nome = "Material", mm = 20, k = 1, rho = 1800, cp = 900) {
   return {
     nome,
@@ -74,6 +75,7 @@ export const origins = [
 const range = (x, min, max = 1e7) => Number.isFinite(x) && x >= min && x <= max;
 export function validThermal(t, type) {
   if (t === undefined) return true;
+  if (ventilated({ tipo: type })) return false;
   if (
     !t ||
     !origins.includes(t.origem) ||

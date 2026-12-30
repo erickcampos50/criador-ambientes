@@ -1,8 +1,8 @@
-# Vão 5.0
+# Vão 5.1
 
 Editor 3D de ambientes para levantamentos de campo. Permite descrever a geometria e as propriedades térmicas de uma sala ou de vários pavimentos. Funciona no navegador, sem cadastro ou envio dos levantamentos para um servidor.
 
-[Baixar o aplicativo](https://github.com/erickcampos50/criador-ambientes/raw/refs/heads/main/index.html) · [Ver o arquivo no GitHub](./index.html)
+[Abrir no GitHub Pages](https://erickcampos50.github.io/criador-ambientes/) · [Baixar o aplicativo](https://github.com/erickcampos50/criador-ambientes/raw/refs/heads/main/index.html) · [Ver o arquivo no GitHub](./index.html)
 
 Abra o arquivo `index.html` em um navegador com WebGL 2. Esse arquivo inclui o aplicativo completo, com Three.js incorporado. No celular, abra no navegador em vez da prévia de documentos do gerenciador de arquivos.
 
@@ -13,6 +13,24 @@ Abra o arquivo `index.html` em um navegador com WebGL 2. Esse arquivo inclui o a
 3. Use **Sala** para definir o piso e **Cobertura** para indicar o que há acima do teto. Os valores iniciais da edição térmica são exemplos. Confira as hipóteses e registre as fontes.
 4. Confira em **Ficha** a área de piso, o volume, as áreas brutas e opacas, as aberturas, os contatos e as propriedades informadas.
 5. Toque em **Salvar** para baixar o projeto em JSON. Use **Abrir** para continuar em outro aparelho ou em uma nova versão do aplicativo.
+
+## Passagens e ventilação permanente
+
+Em **Paredes**, selecione uma face e toque em **+ Vão livre**. A passagem inicial tem 1,50 × 2,10 m quando há espaço. Edite a largura, a altura, a distância da esquerda e a altura da base. **Passa-pratos** eleva a base para 1,10 m e ajusta a altura para 1 m. **Passagem** retorna ao piso. **Até o teto** mantém a base.
+
+Se não houver outros elementos de abertura na face, **Abrir toda a face** remove a área opaca até os limites da parede. Se o vizinho ocupar só parte da face, **Abrir trecho com nº …** ajusta o vão ao comprimento e à altura em comum. Os ambientes continuam separados no cadastro. Os atalhos definem medidas fixas, que devem ser conferidas após mover ou redimensionar as salas.
+
+Em **+ Grelha** ou **+ Cobogó**, informe a porcentagem de área livre da peça. O valor inicial de 50% é um exemplo. A ficha desconta o retângulo inteiro da alvenaria e informa separadamente a área livre geométrica. Uma grelha de 0,80 × 0,40 m com 40% livres resulta em 0,128 m² livres e 0,32 m² de recorte. A área livre dos vãos permanentes não inclui janelas e portas operáveis.
+
+A ficha contabiliza cada lado em sua respectiva sala. No resumo do pavimento em JSON, `areaLivre_m2` conta cada vão vinculado uma única vez. Resolva conflitos de sincronização antes de usar os totais. O programa não atribui U de porta, vidro ou parede a essas aberturas. Não estima vazão, trocas de ar ou condução na parcela sólida de grelhas e cobogós.
+
+## Modelos de parede e cobertura
+
+Em **Paredes → Propriedades térmicas → Modelos de parede**, escolha entre bloco cerâmico, bloco de concreto, concreto maciço, drywall simples ou com lã mineral, painel sanduíche e madeira. Edite a composição antes de aplicar. Os dados são exemplos sem validação normativa.
+
+Em **Cobertura → Telhado**, combine telha de fibrocimento, cerâmica, metálica ou sanduíche com EPS com forro de PVC, gesso ou madeira, laje ou a opção sem forro. Também há laje exposta, laje com isolamento, laje com forro de gesso e pavimento acima. A opção **Em aberto** deixa a caracterização pendente.
+
+O desenho do telhado é esquemático. A inclinação não altera a área ou o volume calculado. Sem forro, use o pé-direito médio para estimar o volume. Em **Cobertura → Propriedades térmicas**, a composição sugerida segue a escolha do topo. Confira os materiais, as resistências superficiais e a condição do entreforro. A composição só é gravada ao tocar em **Aplicar**. Mudar o topo com uma composição já aplicada pede confirmação para retirá-la. **Desfazer** recupera o estado anterior.
 
 ## Experimento com dois pavimentos
 
@@ -57,6 +75,7 @@ O último comando usa o Chrome instalado. Para outro executável Chromium, defin
 
 | Caminho | Responsabilidade |
 |---|---|
+| src/domain/openings.js e constructions.js | Tipos de abertura, área livre e modelos construtivos |
 | src/domain/footprint.js | Contornos, faces, recuos e áreas |
 | src/domain/geometry.js | Projeções, contatos, colisões e totais |
 | src/domain/shared.js | Vínculos, cópias e áreas opacas por trecho |

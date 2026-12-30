@@ -1,3 +1,4 @@
+import { roofPanel } from "./ui/roof.js";
 import { persist, restore } from "./storage.js";
 import { area, edges, recess } from "./domain/footprint.js";
 import { prepareEdit, sync, copySelection } from "./domain/shared.js";
@@ -90,7 +91,7 @@ function resolve(n) {
 }
 function place(n, d) {
   if (!valid({ ...rooms[n], ...d }))
-    return say("Confira medidas e aberturas."), render();
+    return (say("Confira medidas e aberturas."), render());
   if (Object.keys(d).some((key) => rooms[n][key] !== d[key])) {
     snapshot();
     Object.assign(rooms[n], d);
@@ -372,7 +373,7 @@ function render(keep = false) {
       title("Dimensões") +
       '<button id="new">＋ Novo projeto</button></div>' +
       note(
-        "Toque em uma parede para inserir portas e janelas. Arraste para girar a sala.",
+        "Toque em uma parede para inserir portas, janelas e vãos livres. Arraste para girar a sala.",
       ) +
       row(
         field("Largura (m)", "largura", m.largura, 1, 60) +
@@ -443,32 +444,28 @@ function render(keep = false) {
       say,
     });
   } else if (tab === 2) {
-    s =
-      title("Acima da sala") +
-      note("O pé-direito termina na face interna do teto.") +
-      btn(
-        "Cobertura · propriedades térmicas ↗",
-        () =>
-          thermal("Cobertura", area(m), m.tetoTermico, (d) =>
-            edit((r) => (r.tetoTermico = d), j, true),
-          ),
-        "item sel",
-      ) +
-      (m.tetoTermico ? note(summary(m.tetoTermico, area(m))) : "") +
-      roofs
-        .map((r) =>
-          btn(
-            r + (m.topo === r ? " ✓" : ""),
-            () => {
-              cut = false;
-              edit((m) => (m.topo = r));
-            },
-            "item " + (r === m.topo ? "sel" : ""),
-          ),
+    s = roofPanel(
+      ui,
+      m,
+      (topo) => {
+        if (
+          m.tetoTermico &&
+          !confirm(
+            "Trocar a cobertura e retirar a composição térmica anterior? Você pode desfazer esta alteração.",
+          )
         )
-        .join("");
-    s += note(
-      "Cobertura esquemática. O pavimento superior indica a vizinhança e não entra no volume da sala. Para editar a proteção da janela, escolha a parede e toque em Telhadinho.",
+          return;
+        cut = false;
+        edit(
+          (r) => {
+            r.topo = topo;
+            delete r.tetoTermico;
+          },
+          -1,
+          true,
+        );
+      },
+      (data) => edit((r) => (r.tetoTermico = data), -1, true),
     );
   } else {
     s = reportPanel(ui, ctx, go);

@@ -1,3 +1,4 @@
+import { ventilated, isFree } from "../domain/openings.js";
 import { area, edges, points, validShape } from "../domain/footprint.js";
 import { end } from "../domain/geometry.js";
 import { rnd } from "../domain/room.js";
@@ -88,7 +89,14 @@ function drawRoom(r, index, active, a) {
         y1,
         x2,
         y2,
-        stroke: o.tipo === "Porta" ? "#ba5a25" : "#147ca6",
+        stroke: ventilated(o)
+          ? isFree(o)
+            ? "#069568"
+            : "#8656ab"
+          : o.tipo === "Porta"
+            ? "#ba5a25"
+            : "#147ca6",
+        ...(ventilated(o) ? { "stroke-dasharray": ".14 .08" } : {}),
         "stroke-width": 0.11,
       });
     }),

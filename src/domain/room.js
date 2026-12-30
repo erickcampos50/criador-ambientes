@@ -1,3 +1,4 @@
+import { openingTypes, porous, openArea, validType, fits } from "./openings.js";
 import { area, edges, names, validShape } from "./footprint.js";
 export const faces = ["Frente", "Direita", "Fundos", "Esquerda"];
 export function room(w = 5, d = 4, h = 2.8) {
@@ -52,15 +53,20 @@ export function space(m, i, k) {
     }
     left = a.x + a.largura + 0.12;
   }
-  if (gap < 0.4) return null;
-  let janela = k === "Janela",
-    b = Math.min(gap, janela ? 1.5 : 0.9);
+  if (k === "Vão livre" && !p.aberturas.length) {
+    gap = rnd(w);
+    x = 0;
+  }
+  if (gap < (k === "Vão livre" ? 0.2 : 0.4)) return null;
+  const [width, altura, peitoril] = openingTypes[k];
+  const b = Math.min(gap, width);
   return {
     tipo: k,
     x: rnd(x + (gap - b) / 2),
     largura: b,
-    altura: janela ? 1.1 : 2.1,
-    peitoril: janela ? 1 : 0,
+    altura,
+    peitoril,
+    ...(porous({ tipo: k }) ? { livrePct: 50 } : {}),
   };
 }
 export function valid(m) {
@@ -83,14 +89,13 @@ export function valid(m) {
         p.aberturas.every(
           (a, j) =>
             a &&
-            ["Janela", "Porta"].includes(a.tipo) &&
-            num(a.x, 0.05, len(m, i)) &&
-            a.x + a.largura <= len(m, i) - 0.04999 &&
+            validType(a) &&
+            num(a.x, 0, len(m, i)) &&
+            fits(a, a.x, len(m, i), m.altura) &&
             num(a.altura, 0.2, m.altura) &&
             num(a.largura, 0.2, len(m, i)) &&
             num(a.peitoril, 0, m.altura) &&
-            a.peitoril + a.altura <= m.altura - 0.09999 &&
-            (a.tipo === "Janela" || a.peitoril === 0) &&
+            (a.tipo !== "Porta" || a.peitoril === 0) &&
             p.aberturas.every(
               (b, k) =>
                 (b && j === k) ||
@@ -114,6 +119,7 @@ export function metrics(m) {
         azimute: rnd((m.azimute + 270 * edges(m)[i].dir) % 360),
         bruta_m2: rnd(bruta),
         vaos_m2: rnd(vaos),
+        livre_m2: rnd(p.aberturas.reduce((s, o) => s + openArea(o), 0)),
         opaca_m2: rnd(bruta - vaos),
       };
     }),

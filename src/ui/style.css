@@ -537,3 +537,19 @@ select:focus-visible {
 #stage:has(#toast:not(:empty)) #draft {
   display: none;
 }
+.openings,
+.roof-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.openings button {
+  min-height: 60px;
+}
+.roof-choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.roof-choices button {
+  min-height: 44px;
+  padding: 8px 6px;
+  font-size: 13px;
+}

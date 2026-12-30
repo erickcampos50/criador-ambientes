@@ -1,3 +1,4 @@
+import { fits } from "./openings.js";
 import { contacts, interval } from "./geometry.js";
 import { edges } from "./footprint.js";
 import { rnd } from "./room.js";
@@ -76,9 +77,7 @@ export function sync(rs) {
         if (
           o.x < from - 0.0001 ||
           o.x + o.largura > until + 0.0001 ||
-          o.peitoril + o.altura > rs[j].altura - 0.09999 ||
-          x < 0.05 ||
-          x + o.largura > v.length - 0.04999
+          !fits(o, x, v.length, rs[j].altura)
         ) {
           issue();
           continue;
@@ -137,11 +136,7 @@ export function prepareEdit(rs, n, f, copy, thermalEdit = false) {
       const x = rnd(
         (w.start + w.sign * edited.x - v.start) * v.sign - edited.largura,
       );
-      if (
-        x < 0.05 ||
-        x + edited.largura > v.length - 0.04999 ||
-        edited.peitoril + edited.altura > rs[sala].altura - 0.09999
-      )
+      if (!fits(edited, x, v.length, rs[sala].altura))
         throw Error("O vão ultrapassa a divisória.");
     }
     source.aberturas.splice(indice, 1);
@@ -189,7 +184,7 @@ export function thermalParts(rooms, n, f) {
       net -= width * height;
     }
     remainder -= net;
-    return { area: net, termica: t.termica, vizinho: t.vizinho };
+    return { area: Math.max(0, net), termica: t.termica, vizinho: t.vizinho };
   });
   if (remainder > 0.000001) parts.push({ area: remainder, termica: p.termica });
   return parts;

@@ -1,3 +1,4 @@
+import { isFree, openArea, porous, ventilated } from "../domain/openings.js";
 import { thermal, summary } from "./thermal.js";
 import { names, edges, recess } from "../domain/footprint.js";
 import { effective, thermalParts } from "../domain/shared.js";
@@ -9,6 +10,9 @@ const num = (v) => rnd(v).toLocaleString("pt-BR"),
 const drawings = [
   "M4 4H28V23H4ZM16 4V23M2 26H30",
   "M7 27V2H25V27M19 15h2M4 27H28",
+  "M3 26H8V4H24V26H29M11 15H21M17 11L21 15L17 19",
+  "M3 6H29V24H3ZM6 10H26M6 15H26M6 20H26",
+  "M4 3H28V27H4ZM4 15H28M16 3V27M7 6H13V12H7ZM19 6H25V12H19ZM7 18H13V24H7ZM19 18H25V24H19Z",
   "M2 13L6 5H26L30 13ZM4 13V16H28V13M7 16V25M25 16V25M11 5L9 13M21 5L23 13M16 5V13",
 ];
 
@@ -58,7 +62,7 @@ function breakdown(ctx, f) {
   const p = ctx.m.paredes[f];
   if (p.trechos?.some((t) => t.conflito)) return [];
   return thermalParts(ctx.rooms, ctx.active, f).flatMap((t) =>
-    t.termica
+    t.termica && t.area > 0.000001
       ? [
           (t.vizinho === undefined
             ? p.trechos?.length
@@ -87,7 +91,7 @@ export function wallPanel(
   let s = "";
   const cards = () =>
     row(
-      ["Janela", "Porta", "Telhadinho"]
+      ["Janela", "Porta", "Vão livre", "Grelha", "Cobogó", "Telhadinho"]
         .map((v, n) =>
           btn(
             '<svg width="36" height="30" viewBox="0 0 32 30"><path d="' +
@@ -98,7 +102,7 @@ export function wallPanel(
           ),
         )
         .join(""),
-      "cards",
+      "cards openings",
     );
   if (j === -1) {
     s =
@@ -127,7 +131,11 @@ export function wallPanel(
             v.tipo +
               " " +
               (k + 1) +
-              (v.espelho ? " · vinculada" : "") +
+              (v.espelho
+                ? ["Vão livre", "Cobogó"].includes(v.tipo)
+                  ? " · vinculado"
+                  : " · vinculada"
+                : "") +
               " <small>" +
               unit(v) +
               " &nbsp; ›</small>",
@@ -158,17 +166,24 @@ export function wallPanel(
           o.tipo + " " + (j + 1) + " · " + num(o.altura * o.largura) + " m²",
         ) +
         row(
-          field("Largura (m)", "largura", o.largura, 0.2) +
+          field("Largura (m)", "largura", o.largura, 0.2, 60) +
             field("Altura (m)", "altura", o.altura, 0.2, 8),
         ) +
         row(
-          field("Da esquerda (m)", "x", o.x) +
-            (o.tipo === "Janela"
-              ? field("Peitoril (m)", "peitoril", o.peitoril, 0, 8)
+          field("Da esquerda (m)", "x", o.x, isFree(o) ? 0 : 0.05, 60) +
+            (o.tipo !== "Porta"
+              ? field(
+                  o.tipo === "Janela" ? "Peitoril (m)" : "Base do vão (m)",
+                  "peitoril",
+                  o.peitoril,
+                  0,
+                  8,
+                )
               : ""),
         );
-      let left = 0.05,
-        right = l - o.largura - 0.05;
+      const margin = isFree(o) ? 0 : 0.05;
+      let left = margin,
+        right = l - o.largura - margin;
       for (let a of p.aberturas)
         if (a.x < o.x) left = Math.max(left, a.x + a.largura + 0.05);
         else if (a.x > o.x) right = Math.min(right, a.x - o.largura - 0.05);
@@ -181,6 +196,91 @@ export function wallPanel(
         o.x +
         '">' +
         note("Posição medida pela esquerda, olhando a parede de fora.");
+      if (isFree(o)) {
+        s += row(
+          btn("Até o teto", () =>
+            edit((r, p, a) => (a.altura = rnd(r.altura - a.peitoril)), j, true),
+          ) +
+            (p.aberturas.length === 1
+              ? btn("Abrir toda a face", () =>
+                  edit(
+                    (r, p, a) =>
+                      Object.assign(a, {
+                        x: 0,
+                        peitoril: 0,
+                        largura: rnd(l),
+                        altura: r.altura,
+                      }),
+                    j,
+                    true,
+                  ),
+                )
+              : ""),
+          "faces",
+        );
+        s += row(
+          btn("Passagem", () =>
+            edit(
+              (r, p, a) => Object.assign(a, { peitoril: 0, altura: 2.1 }),
+              j,
+              true,
+            ),
+          ) +
+            btn("Passa-pratos", () =>
+              edit(
+                (r, p, a) => Object.assign(a, { peitoril: 1.1, altura: 1 }),
+                j,
+                true,
+              ),
+            ),
+          "faces",
+        );
+        for (const part of p.trechos || []) {
+          const width = rnd(part.until - part.from),
+            height = Math.min(m.altura, ctx.rooms[part.vizinho].altura);
+          if (width < 0.2 || (width === rnd(l) && height === m.altura))
+            continue;
+          if (o.espelho && o.espelho.sala !== part.vizinho) continue;
+          s += row(
+            btn(
+              "Abrir trecho com nº " +
+                (part.vizinho + 1) +
+                " · " +
+                num(width) +
+                " × " +
+                num(height) +
+                " m",
+              () =>
+                edit(
+                  (r, p, a) =>
+                    Object.assign(a, {
+                      x: part.from,
+                      peitoril: 0,
+                      largura: width,
+                      altura: height,
+                    }),
+                  j,
+                  true,
+                ),
+            ),
+            "faces",
+          );
+        }
+        s += note(
+          "Passagem e passa-pratos ajustam a base e a altura. A largura permanece editável.",
+        );
+      }
+      if (porous(o))
+        s +=
+          row(field("Área livre (%)", "livrePct", o.livrePct, 0.01, 100)) +
+          note(
+            "O valor inicial de 50% é ilustrativo. Confira a fração aberta da peça.",
+          );
+      if (ventilated(o))
+        s +=
+          '<div class="summary"><b>Área livre · ' +
+          num(openArea(o)) +
+          " m²</b><br>Comunicação permanente de ar. Sem cálculo de vazão ou de carga térmica.</div>";
     } else {
       s +=
         title(
@@ -248,7 +348,7 @@ export function wallPanel(
       "faces",
     );
   }
-  if (j !== -2) {
+  if (j !== -2 && !ventilated(o) && (o || f.opaca_m2 > 0)) {
     let target = o || { termica: effective(m, i) },
       A = o ? o.largura * o.altura : f.opaca_m2;
     let link =
@@ -302,6 +402,14 @@ export function reportPanel({ btn, title, note }, ctx, go) {
       .map((k) => "<th>" + num(q.faces.reduce((s, a) => s + a[k], 0)) + "</th>")
       .join("") +
     "</tr></table>";
+  const free = m.paredes
+    .flatMap((p) => p.aberturas)
+    .reduce((s, o) => s + openArea(o), 0);
+  if (free > 0)
+    s +=
+      '<div class="summary"><b>Área livre permanente · ' +
+      num(free) +
+      " m²</b><br>Inclui passagens e a fração aberta de grelhas e cobogós. A área opaca exclui a peça inteira.</div>";
   s +=
     '<p class="hint">Topo · ' +
     m.topo +
@@ -331,7 +439,13 @@ export function reportPanel({ btn, title, note }, ctx, go) {
               " · " +
               num(v.x) +
               " m da esquerda" +
-              (v.peitoril ? " · peitoril " + num(v.peitoril) + " m" : ""),
+              (v.peitoril ? " · base " + num(v.peitoril) + " m" : "") +
+              (ventilated(v)
+                ? " · livre " +
+                  num(openArea(v)) +
+                  " m²" +
+                  (porous(v) ? " (" + num(v.livrePct) + "%)" : "")
+                : ""),
           )
           .concat(
             p.avanco ? [shade(p) + " · projeção " + num(p.avanco) + " m"] : [],

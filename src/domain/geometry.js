@@ -1,3 +1,4 @@
+import { openArea } from "./openings.js";
 import { edges, strips, area } from "./footprint.js";
 const round = (v) => Math.round(v * 1000) / 1000;
 export function layout(rs) {
@@ -100,6 +101,22 @@ export function totals(rs) {
 export function describe(levels) {
   return levels.map((rs, k) => ({
     ...totals(rs),
+    areaLivre_m2: round(
+      rs.reduce(
+        (sum, r) =>
+          sum +
+          r.paredes.reduce(
+            (s, p) =>
+              s +
+              p.aberturas.reduce(
+                (a, o) => a + (o.espelho ? 0 : openArea(o)),
+                0,
+              ),
+            0,
+          ),
+        0,
+      ),
+    ),
     paredes: contacts(rs),
     sobreposicoes: rs.map((r) =>
       (levels[k + 1] || []).map((b) => projection(r, b)),

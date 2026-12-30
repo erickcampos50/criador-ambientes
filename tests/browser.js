@@ -227,6 +227,70 @@ try {
   await click("Pavimento");
   await click("Duplicar piso");
   assert.equal((await snapshot()).resumo[1].area, 56);
+  await t.evaluate(() => localStorage.clear());
+  await t.reload();
+  await click("Editar parede da frente →");
+  await screen("parede51");
+  await click("+ Vão livre");
+  assert.doesNotMatch(await panel(), /Propriedades térmicas/);
+  await screen("livre51");
+  await click("Abrir toda a face");
+  await click("Concluir");
+  await click("Adicionar sala nesta parede");
+  await t
+    .locator("#panel button")
+    .filter({ hasText: "1 · Sala" })
+    .first()
+    .tap();
+  await click("Editar nº 1");
+  await click("Paredes");
+  await click("Frente");
+  assert.match(await panel(), /Vão não sincronizado/);
+  await t.getByText(/Vão livre 1/).tap();
+  const fillField = async (label, value) => {
+    const field = t.getByLabel(label, { exact: true });
+    await field.fill(value);
+    await field.blur();
+  };
+  await click("Passa-pratos");
+  assert.match(await panel(), /Área livre · 5 m²/);
+  await click("Abrir trecho com nº 2 · 4 × 2,8 m");
+  await click("Ficha");
+  assert.match(await panel(), /Área livre permanente · 11,2 m²/);
+  let saved = await snapshot();
+  assert.equal(saved.resumo[0].areaLivre_m2, 11.2);
+  assert.equal(saved.levels[0][1].paredes[2].aberturas[0].tipo, "Vão livre");
+  await click("Paredes");
+  await click("Direita");
+  await click("Propriedades térmicas ↗");
+  await t.getByText("Modelos de parede").tap();
+  await click("Drywall com lã mineral");
+  await click("Aplicar");
+  await click("+ Grelha");
+  await fillField("Área livre (%)", "40");
+  await click("Concluir");
+  await click("+ Cobogó");
+  await click("Concluir");
+  await click("Cobertura");
+  await click("Telhado");
+  await click("Cerâmica");
+  await click("Forro de gesso");
+  await screen("cobertura51");
+  await click("Cobertura · propriedades térmicas ↗");
+  await click("Aplicar");
+  saved = await snapshot();
+  const ref = saved.levels[0][0];
+  assert.equal(ref.topo, "Forro de gesso + telha cerâmica");
+  assert.equal(ref.tetoTermico.camadas[0].nome, "Telha cerâmica");
+  assert.equal(ref.paredes[1].termica.camadas[1].nome, "Lã mineral");
+  assert.equal(ref.paredes[1].aberturas[0].livrePct, 40);
+  assert.equal(ref.paredes[1].aberturas[1].tipo, "Cobogó");
+  await click("Sem forro");
+  assert.equal((await snapshot()).levels[0][0].tetoTermico, undefined);
+  await click("Desfazer");
+  await t.reload();
+  await t.getByText("Rascunho restaurado").waitFor();
+  assert.deepEqual((await snapshot()).levels, saved.levels);
   assert.deepEqual(errors, []);
   console.log(
     "OK · edição térmica, histórico, cópia, andares, persistência e planta",

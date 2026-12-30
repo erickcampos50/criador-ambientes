@@ -60,7 +60,7 @@ export function floorPanel(
   }
   s += note(
     map
-      ? "Arraste para mover ou puxe o canto laranja para ajustar. Azul indica janela e laranja indica porta. Vizinhos podem se deslocar."
+      ? "Arraste para mover ou puxe o canto laranja para ajustar. Azul indica janela, laranja indica porta, verde tracejado indica vão livre e roxo indica grelha ou cobogó. Vizinhos podem se deslocar."
       : "Toque no 3D para selecionar. Ativo em verde. Coberturas ocultas.",
   );
   s += row(

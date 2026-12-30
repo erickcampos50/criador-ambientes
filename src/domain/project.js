@@ -3,12 +3,8 @@ import { valid } from "./room.js";
 import { layout, describe, projection } from "./geometry.js";
 import { validThermal } from "./thermal.js";
 
-export const roofs = [
-  "Em aberto",
-  "Forro PVC + telha de fibrocimento",
-  "Laje exposta",
-  "Pavimento acima",
-];
+import { roofs } from "./constructions.js";
+export { roofs };
 export const bases = ["A confirmar", "Solo", "Pavimento inferior", "Exterior"];
 export const contact = [
   "A confirmar",
@@ -16,6 +12,10 @@ export const contact = [
   "Sala climatizada",
   "Sala sem climatização",
   "Corredor",
+  "Garagem",
+  "Poço de ventilação",
+  "Solo",
+  "Área externa coberta",
 ];
 export const shade = (p) =>
   ["Brise", "Marquise"].includes(p.protecao) ? p.protecao : "Telhadinho";

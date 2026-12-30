@@ -1,3 +1,4 @@
+import { wallExamples, wallData } from "../domain/constructions.js";
 import { mountCatalog } from "./catalog.js";
 import { start, result, origins, validThermal } from "../domain/thermal.js";
 const $ = (id) => document.getElementById(id),
@@ -11,6 +12,11 @@ export function summary(d, A) {
   let r = result(d, A);
   return (
     esc(d.origem) +
+    (d.origem === "Exemplo" &&
+    typeof d.modeloBase === "string" &&
+    Object.hasOwn(wallExamples, d.modeloBase)
+      ? " · " + esc(d.modeloBase)
+      : "") +
     " · U " +
     fmt(r.U) +
     " W/(m²·K) · UA " +
@@ -97,6 +103,18 @@ export function thermal(tipo, A, prior, save) {
       " · " +
       fmt(A) +
       " m²</h2><p>Propriedades térmicas · unidades SI. Os valores iniciais são ilustrativos. Confira cada campo antes de usar.</p>";
+    if (tipo === "Parede") {
+      s +=
+        '<details class="catalog"><summary>Modelos de parede</summary><p>Escolha uma composição de exemplo. A parede só muda ao tocar em Aplicar.</p><div class="row roof-choices">' +
+        Object.keys(wallExamples)
+          .map((name) =>
+            act(name, () => {
+              d = wallData(name);
+            }),
+          )
+          .join("") +
+        "</div></details>";
+    }
     s += '<div id="composition"></div>';
     if (tipo === "Piso" || tipo === "Cobertura")
       s +=

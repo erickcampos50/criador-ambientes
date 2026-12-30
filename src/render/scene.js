@@ -1,3 +1,5 @@
+import { pitched } from "../domain/constructions.js";
+import { isFree, porous, ventilated } from "../domain/openings.js";
 import { edges, strips } from "../domain/footprint.js";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -120,7 +122,7 @@ export function init(el, select, stop) {
       h = m.altura,
       roof = m.topo !== "Em aberto" && !cut,
       high = m.topo.includes("Pavimento"),
-      slope = m.topo.includes("PVC"),
+      slope = pitched[m.topo],
       e = roof ? (high ? h : slope ? 0.38 + d * 0.1 : 0.14) : 0;
     if (!grouped) {
       H = h + e;
@@ -192,6 +194,50 @@ export function init(el, select, stop) {
         part(o.x, b, z + t, h - z - t);
         r = o.x + b;
         let f = sel === i && idx === j ? accent : ink;
+        if (ventilated(o)) {
+          // The clear area is pickable without adding a leaf, glass or shadows.
+          if (!grouped) {
+            const pick = box(g, hit, x, y, 0.06, b, t, 0.01, 0xf9a34b);
+            pick.castShadow = pick.receiveShadow = false;
+            pick.material.transparent = true;
+            pick.material.opacity = sel === i && idx === j ? 0.14 : 0;
+            pick.material.depthWrite = false;
+          }
+          if (porous(o)) {
+            const screen = o.tipo === "Cobogó",
+              color =
+                sel === i && idx === j ? accent : screen ? 0xae6944 : 0x426a71;
+            const rows = Math.min(
+              grouped ? 5 : 26,
+              Math.max(2, Math.round(t / (screen ? 0.24 : 0.075))),
+            );
+            const cols = screen
+              ? Math.min(grouped ? 5 : 36, Math.max(2, Math.round(b / 0.24)))
+              : 1;
+            const ratio = screen
+              ? Math.sqrt(o.livrePct / 100)
+              : o.livrePct / 100;
+            const bar = Math.max(0.008, (t / rows) * (1 - ratio));
+            const post = screen
+              ? Math.max(0.008, (b / cols) * (1 - ratio))
+              : 0.025;
+            for (let k = 0; k <= rows; k++)
+              box(g, hit, x, z + (k * t) / rows, 0.06, b, bar, 0.13, color);
+            for (let k = 0; k <= cols; k++)
+              box(
+                g,
+                hit,
+                x - b / 2 + (k * b) / cols,
+                y,
+                0.06,
+                post,
+                t,
+                0.13,
+                color,
+              );
+          }
+          continue;
+        }
         for (let s of [-1, 1]) {
           box(g, hit, x + s * (b / 2 - 0.025), y, 0.061, 0.05, t, 0.178, f);
           box(g, hit, x, y + s * (t / 2 - 0.025), 0.061, b, 0.05, 0.178, f);
@@ -222,17 +268,27 @@ export function init(el, select, stop) {
         }
       }
       part(r, L + 0.06 - r, 0, h);
-      box(
-        g,
-        wall,
-        0,
-        h + 0.006,
-        0.06,
-        L + 0.12,
-        0.025,
-        0.125,
-        sel === i ? 0x0d9488 : 0xdedcd4,
-      );
+      // Break the cap wherever a full-height opening meets the top.
+      let cursor = -0.06;
+      const cap = (end) =>
+        box(
+          g,
+          wall,
+          (cursor + end - L) / 2,
+          h + 0.006,
+          0.06,
+          end - cursor,
+          0.025,
+          0.125,
+          sel === i ? 0x0d9488 : 0xdedcd4,
+        );
+      for (const o of p.aberturas
+        .filter((o) => isFree(o) && o.altura + o.peitoril >= h - 0.00001)
+        .sort((a, b) => a.x - b.x)) {
+        cap(o.x);
+        cursor = o.x + o.largura;
+      }
+      cap(L + 0.06);
       if (p.avanco) {
         if (p.protecao === "Brise") {
           for (let k = 0; k < 5; k++)
@@ -278,26 +334,45 @@ export function init(el, select, stop) {
           Z = d / 2 - y - t / 2,
           hit = [-2];
         if (slope) {
-          box(model, hit, X, h + 0.035, Z, b, 0.07, t, 0xfffdf7);
+          if (slope.lining !== "Sem forro")
+            box(
+              model,
+              hit,
+              X,
+              h + 0.035,
+              Z,
+              b,
+              0.07,
+              t,
+              slope.lining === "Forro de madeira"
+                ? 0xbd9366
+                : slope.lining === "Laje"
+                  ? 0xb0b4b2
+                  : 0xfffdf7,
+            );
+          const [tile, rib] = {
+            Fibrocimento: [0x838e94, 0xa4adb1],
+            Cerâmica: [0xb15835, 0xe38d60],
+            Metálica: [0x668599, 0x9cb2c3],
+            "Sanduíche com EPS": [0xd1dad8, 0xf1f3ef],
+          }[slope.tile];
+
           const g = new T.Group();
           model.add(g);
           g.rotation.x = Math.atan(0.1);
           g.position.set(X, h + 0.34 + 0.1 * (y + t / 2), Z);
-          box(g, hit, 0, 0, 0, b, 0.07, t * Math.hypot(1, 0.1), 0x838e94);
+          box(g, hit, 0, 0, 0, b, 0.07, t * Math.hypot(1, 0.1), tile);
+          if (slope.tile === "Cerâmica")
+            for (let dz = -t / 2 + 0.2; dz < t / 2; dz += 0.32)
+              box(g, hit, 0, 0.04, dz, b, 0.02, 0.027, 0x904626);
           for (let pos = -b / 2 + 0.06; pos < b / 2; pos += 0.125)
-            box(
-              g,
-              hit,
-              pos,
-              0.04,
-              0,
-              0.05,
-              0.035,
-              t * Math.hypot(1, 0.1),
-              0xa4adb1,
-            );
+            box(g, hit, pos, 0.04, 0, 0.05, 0.035, t * Math.hypot(1, 0.1), rib);
         } else {
           box(model, hit, X, h + 0.09, Z, b, 0.16, t, 0xb0b4b2);
+          if (m.topo === "Laje com isolamento")
+            box(model, hit, X, h + 0.19, Z, b, 0.04, t, 0xf4f2df);
+          if (m.topo === "Laje com forro de gesso")
+            box(model, hit, X, h + 0.31, Z, b, 0.13, t, 0xb0b4b2);
           if (high) box(model, hit, X, h + h / 2 + 0.17, Z, b, h, t, 0xc7d8dc);
         }
       }
