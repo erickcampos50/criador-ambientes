@@ -1,0 +1,6 @@
+set -e
+./node_modules/.bin/esbuild app.js --bundle --minify --outfile=bundle.js
+python - <<'PY'
+from pathlib import Path
+Path('index.html').write_text(Path('template').read_text().replace('/*CODE*/','/*'+Path('node_modules/three/LICENSE').read_text()+'*/\n'+Path('bundle.js').read_text().replace('</script','<\\/script')))
+PY
