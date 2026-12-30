@@ -11,12 +11,13 @@ import {
 const make = (x = 0, y = 0) => ({ ...room(), nome: "Sala 1", x, y });
 const parse = (data) => readProject(JSON.stringify(data));
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + " ≠ " + b);
-test("V1 e V2 abrem, organizam coordenadas e exportam V4", () => {
+test("V1 e V2 abrem, organizam coordenadas e exportam V5", () => {
   const old = { ...room(), nome: "Escritório" };
   const state = parse(old);
   assert.equal(state.levels[0][0].x, 0);
   const row = parse({ formato: "Vao/2", rooms: [old, old], active: 1 });
   assert.equal(row.levels[0][1].x, 5);
+  assert.equal(exportProject(row).formato, "Vao/5");
   assert.deepEqual(parse(exportProject(row)), row);
 });
 test("Histórico preserva cópias profundas com limite e remove o futuro ao editar", () => {

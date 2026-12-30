@@ -1,3 +1,4 @@
+import { area, edges, names, validShape } from "./footprint.js";
 export const faces = ["Frente", "Direita", "Fundos", "Esquerda"];
 export function room(w = 5, d = 4, h = 2.8) {
   return {
@@ -17,7 +18,23 @@ export function room(w = 5, d = 4, h = 2.8) {
     })),
   };
 }
-export const len = (m, i) => (i % 2 ? m.profundidade : m.largura);
+export const len = (m, i) => edges(m)[i].length;
+export function polygon(forma, altura = 2.8) {
+  const r = {
+    ...room(6, 6, altura),
+    forma,
+    base: 3,
+    alaE: 2,
+    ...(forma === "U" ? { alaD: 2 } : {}),
+  };
+  r.paredes = names(r).map((nome) => ({
+    nome,
+    contato: "A confirmar",
+    aberturas: [],
+    avanco: 0,
+  }));
+  return r;
+}
 export const rnd = (x) => Math.round(x * 1000) / 1000;
 export function space(m, i, k) {
   let left = 0.12,
@@ -56,7 +73,8 @@ export function valid(m) {
     num(m.profundidade, 1, 60) &&
     num(m.altura, 2.4, 8) &&
     num(m.azimute, 0, 359.99) &&
-    m.paredes.length === 4 &&
+    validShape(m) &&
+    m.paredes.length === names(m).length &&
     m.paredes.every(
       (p, i) =>
         p &&
@@ -84,16 +102,16 @@ export function valid(m) {
   );
 }
 export function metrics(m) {
-  let area = m.largura * m.profundidade;
+  let actual = area(m);
   return {
-    piso_m2: rnd(area),
-    volume_m3: rnd(area * m.altura),
+    piso_m2: rnd(actual),
+    volume_m3: rnd(actual * m.altura),
     faces: m.paredes.map((p, i) => {
       let bruta = len(m, i) * m.altura,
         vaos = p.aberturas.reduce((s, a) => s + a.largura * a.altura, 0);
       return {
-        nome: faces[i],
-        azimute: rnd((m.azimute + 270 * i) % 360),
+        nome: names(m)[i],
+        azimute: rnd((m.azimute + 270 * edges(m)[i].dir) % 360),
         bruta_m2: rnd(bruta),
         vaos_m2: rnd(vaos),
         opaca_m2: rnd(bruta - vaos),

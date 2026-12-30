@@ -493,3 +493,47 @@ select:focus-visible {
   outline: 3px solid #199e88;
   outline-offset: 1px;
 }
+.sides {
+  flex-wrap: wrap;
+}
+.sides button {
+  flex: 1 1 21%;
+}
+#draft {
+  position: absolute;
+  bottom: 70px;
+  right: 12px;
+  pointer-events: none;
+  font-size: 11px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: #ffffffb8;
+  z-index: 1;
+}
+#draft:empty {
+  display: none;
+}
+.mapping #draft {
+  bottom: 10px;
+}
+.catalog {
+  padding: 10px;
+  background: #eff7f5;
+  border-radius: 10px;
+  margin: 8px 0;
+}
+.catalog summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--green);
+}
+.catalog select {
+  background: #fff;
+}
+#toast {
+  z-index: 5;
+}
+
+#stage:has(#toast:not(:empty)) #draft {
+  display: none;
+}

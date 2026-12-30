@@ -109,7 +109,7 @@ export function floorPanel(
       num(t.volume) +
       " m³ · Divisórias " +
       num(t.divisorias) +
-      " m² · Perímetro bruto " +
+      " m² · Paredes sem vizinho " +
       num(t.perimetroBruto_m2) +
       " m²",
   );
@@ -127,7 +127,7 @@ export function floorPanel(
     )
     .join("");
   s += note(
-    "L e U são conjuntos de módulos independentes. Confira o contato de cada parede na ficha.",
+    "L e U são ambientes únicos. Ajuste as alas e a faixa frontal na aba Sala.",
   );
   if (levels.length > 1)
     s += row(btn("Excluir pavimento atual", removeFloor, "danger"));

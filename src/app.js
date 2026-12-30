@@ -1,3 +1,8 @@
+import { persist, restore } from "./storage.js";
+import { area, edges, recess } from "./domain/footprint.js";
+import { prepareEdit, sync, copySelection } from "./domain/shared.js";
+import { thermal, summary } from "./ui/thermal.js";
+import { polygon } from "./domain/room.js";
 import { updatePanel } from "./ui/update.js";
 import { layout, push } from "./domain/geometry.js";
 import {
@@ -36,7 +41,28 @@ overlay.className = "plan";
 $("stage").append(overlay);
 const marked = new Set();
 const state = () => ({ levels, floor, active });
+const badge = document.createElement("small");
+badge.id = "draft";
+badge.setAttribute("role", "status");
+$("info").after(badge);
+let pending = false;
+function flush() {
+  if (!pending) return;
+  pending = false;
+  try {
+    persist(state());
+    badge.textContent = "Salvo localmente";
+  } catch {
+    badge.textContent = "Salve em JSON · sem rascunho";
+  }
+}
+function queueSave() {
+  pending = true;
+  queueMicrotask(flush);
+}
+window.addEventListener("pagehide", flush);
 function snapshot() {
+  queueSave();
   history.record(state());
 }
 function load(k, n = 0) {
@@ -49,7 +75,9 @@ function load(k, n = 0) {
     azimute: levels.flat()[0]?.azimute ?? 0,
     nome: "Vazio",
   };
+  const warnings = sync(rooms);
   go(4, 0);
+  if (warnings.length) say(warnings[0]);
 }
 function resolve(n) {
   const before = rooms.map((r) => [r.x, r.y]);
@@ -89,10 +117,13 @@ function setView(value, mv) {
   go(4);
 }
 function insert(f, type = "Sala") {
+  const inset = type === "Sala" && recess(m, f);
+  if (inset && (rnd(inset.largura) < 1 || rnd(inset.profundidade) < 1))
+    return say("O recuo precisa ter pelo menos 1 m em cada direção.");
   snapshot();
   let c =
     type === "Cópia"
-      ? structuredClone(m)
+      ? copySelection(rooms, [active])[0]
       : {
           ...room(
             type === "Corredor" ? 8 : 4,
@@ -102,8 +133,14 @@ function insert(f, type = "Sala") {
           nome: type,
           azimute: m.azimute,
         };
-  c.x = (m.x || 0) + (f === 1 ? m.largura : f === 3 ? -c.largura : 0);
-  c.y = (m.y || 0) + (f === 2 ? m.profundidade : f === 0 ? -c.profundidade : 0);
+  const e = edges(m)[f];
+  c.x = e.dir % 2 ? e.fixed - (e.dir === 3 ? c.largura : 0) : e.low;
+  c.y = e.dir % 2 ? e.low : e.fixed - (e.dir === 0 ? c.profundidade : 0);
+  if (inset)
+    Object.assign(
+      c,
+      Object.fromEntries(Object.entries(inset).map(([k, v]) => [k, rnd(v)])),
+    );
   if (!rooms.length) c.x = c.y = 0;
   rooms.push(c);
   resolve(rooms.length - 1);
@@ -113,14 +150,14 @@ function shape(n) {
   snapshot();
   let x = Math.max(0, ...rooms.map((r) => r.x + r.largura)),
     a = rooms.length;
-  for (let j = 0; j < n; j++)
-    rooms.push({
-      ...room(j ? 2 : 6, 3, m.altura),
-      azimute: m.azimute,
-      x: x + (j === 2 ? 4 : 0),
-      y: j ? 3 : 0,
-      nome: (n === 2 ? "L" : "U") + " · " + (j + 1),
-    });
+  const forma = n === 2 ? "L" : "U";
+  rooms.push({
+    ...polygon(forma, m.altura),
+    azimute: m.azimute,
+    x,
+    y: 0,
+    nome: "Sala em " + forma,
+  });
   load(floor, a);
 }
 function demo() {
@@ -150,10 +187,17 @@ function demo() {
 }
 function stack(t) {
   let a =
-    t === 0 ? [] : t === 1 ? rooms : rooms.filter((r, n) => marked.has(n));
+    t === 0
+      ? []
+      : t === 1
+        ? structuredClone(rooms)
+        : copySelection(
+            rooms,
+            rooms.map((_, n) => n).filter((n) => marked.has(n)),
+          );
   if (t === 2 && !a.length) return say("Selecione ambientes na lista abaixo.");
   snapshot();
-  levels.splice(floor + 1, 0, structuredClone(a));
+  levels.splice(floor + 1, 0, a);
   map = false;
   mode = 1;
   load(floor + 1);
@@ -189,13 +233,13 @@ function go(t, f = i, k = -1, focus = false) {
   if (!rooms.length) t = 4;
   spin(false);
   tab = t;
-  i = f;
+  i = m.paredes[f] ? f : 0;
   j = k;
   render();
-  if (focus) view.focus(i);
+  if (focus) view.focus(edges(m)[i].dir);
   if (t === 4 && !map) view.focus(0.25, false);
 }
-function edit(fn, k = j, keep = false) {
+function edit(fn, k = j, keep = false, thermalEdit = false) {
   spin(false);
   let copy = structuredClone(m);
   fn(copy, copy.paredes[i], copy.paredes[i].aberturas[j]);
@@ -204,20 +248,36 @@ function edit(fn, k = j, keep = false) {
     render(true);
     return;
   }
-  if (JSON.stringify(copy) === JSON.stringify(m)) {
+  if (!thermalEdit && JSON.stringify(copy) === JSON.stringify(m)) {
     j = k;
     render(keep);
     return;
   }
+  const trial = structuredClone(rooms);
+  const current = copy.paredes[i].aberturas[k];
+  try {
+    prepareEdit(trial, active, i, copy, thermalEdit);
+  } catch (e) {
+    say(e.message);
+    render(true);
+    return;
+  }
   snapshot();
   const old = m;
+  rooms = levels[floor] = trial;
   m = copy;
   rooms[active] = m;
-  if (old.largura !== m.largura || old.profundidade !== m.profundidade)
+  if (
+    ["largura", "profundidade", "alaE", "alaD", "base"].some(
+      (key) => old[key] !== m[key],
+    )
+  )
     resolve(active);
   if (old.azimute !== m.azimute)
     for (let r of levels.flat()) r.azimute = m.azimute;
-  j = k;
+  const warnings = sync(rooms);
+  j = current ? copy.paredes[i].aberturas.indexOf(current) : k;
+  if (warnings.length) say(warnings[0]);
   render(keep);
 }
 function add(kind) {
@@ -319,6 +379,21 @@ function render(keep = false) {
           field("Profund. (m)", "profundidade", m.profundidade, 1, 60) +
           field("Pé-direito (m)", "altura", m.altura, 2.4, 8),
       );
+    if (m.forma)
+      s +=
+        "<h3>Recorte em " +
+        m.forma +
+        "</h3>" +
+        row(
+          field("Faixa frontal (m)", "base", m.base, 0.3, 60) +
+            field("Ala esq. (m)", "alaE", m.alaE, 0.3, 60) +
+            (m.forma === "U"
+              ? field("Ala dir. (m)", "alaD", m.alaD, 0.3, 60)
+              : ""),
+        ) +
+        note(
+          "A faixa frontal ocupa toda a largura. As alas se estendem até os fundos. Mantenha 30 cm livres em cada trecho.",
+        );
     s +=
       row(btn("Editar parede da frente →", () => go(1, 0, -1, true), "main")) +
       "<h3>Implantação</h3>" +
@@ -329,6 +404,15 @@ function render(keep = false) {
       note(
         "Norte = 0°, leste = 90°. O azimute vale para todos os andares. Girar a câmera não o altera. Medidas internas, em metros.",
       );
+    s +=
+      btn(
+        "Piso · propriedades térmicas ↗",
+        () =>
+          thermal("Piso", area(m), m.pisoTermico, (d) =>
+            edit((r) => (r.pisoTermico = d), j, true),
+          ),
+        "item sel",
+      ) + (m.pisoTermico ? note(summary(m.pisoTermico, area(m))) : "");
     s +=
       '<label>Nome do ambiente<input type="text" maxlength="60" id="label"></label>';
   } else if (tab === 4) {
@@ -362,6 +446,15 @@ function render(keep = false) {
     s =
       title("Acima da sala") +
       note("O pé-direito termina na face interna do teto.") +
+      btn(
+        "Cobertura · propriedades térmicas ↗",
+        () =>
+          thermal("Cobertura", area(m), m.tetoTermico, (d) =>
+            edit((r) => (r.tetoTermico = d), j, true),
+          ),
+        "item sel",
+      ) +
+      (m.tetoTermico ? note(summary(m.tetoTermico, area(m))) : "") +
       roofs
         .map((r) =>
           btn(
@@ -437,9 +530,9 @@ function render(keep = false) {
       "P" +
       floor +
       " · " +
-      num(rooms.reduce((s, r) => s + r.largura * r.profundidade, 0)) +
+      num(rooms.reduce((s, r) => s + area(r), 0)) +
       " m² / " +
-      num(levels.flat().reduce((s, r) => s + r.largura * r.profundidade, 0)) +
+      num(levels.flat().reduce((s, r) => s + area(r), 0)) +
       " m²";
     $("cut").style.display = "none";
   } else view.build(m, tab === 1 ? i : -1, j, cut);
@@ -466,6 +559,7 @@ function travel(direction) {
   if (!h) return;
   const t = tab,
     f = i;
+  queueSave();
   levels = h.levels;
   load(h.floor, h.active);
   if (t !== 4) go(t, f);
@@ -543,5 +637,19 @@ for (let [nome, w, d, h] of [
   };
   $("presets").append(b);
 }
-render();
-spin(true);
+try {
+  const saved = restore();
+  if (saved) {
+    levels = saved.levels;
+    load(saved.floor, saved.active);
+    if (levels.length === 1 && rooms.length === 1) go(0);
+    badge.textContent = "Rascunho restaurado";
+  } else {
+    render();
+    spin(true);
+  }
+} catch {
+  render();
+  spin(true);
+  badge.textContent = "Sem recuperação · use Abrir";
+}

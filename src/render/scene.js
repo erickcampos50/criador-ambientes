@@ -1,6 +1,7 @@
+import { edges, strips } from "../domain/footprint.js";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { len } from "../domain/room.js";
+
 export function init(el, select, stop) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true }),
     canvas = renderer.domElement;
@@ -153,19 +154,25 @@ export function init(el, select, stop) {
     }
     const ink = 0x314448,
       accent = 0xe46232;
-    box(model, [-1], 0, -0.112, 0, w + 0.34, 0.19, d + 0.34, 0x8a918e);
-    box(model, [-1], 0, -0.024, 0, w, 0.045, d, 0xd7b893);
-    if (!grouped)
-      for (let k = 0.26; k < d; k += 0.26)
-        box(model, [-1], 0, 0, k - d / 2, w, 0.003, 0.009, 0xba9975);
+    const pieces = strips({ ...m, x: 0, y: 0 });
+    for (const piece of pieces) {
+      const { x, y, largura: b, profundidade: t } = piece;
+      const X = x + b / 2 - w / 2,
+        Z = d / 2 - y - t / 2;
+      box(model, [-1], X, -0.112, Z, b, 0.19, t, 0x8a918e);
+      box(model, [-1], X, -0.024, Z, b, 0.045, t, 0xd7b893);
+      if (!grouped)
+        for (let k = 0.26; k < t; k += 0.26)
+          box(model, [-1], X, 0, Z + k - t / 2, b, 0.003, 0.009, 0xba9975);
+    }
+    const contour = edges(m);
     m.paredes.forEach((p, i) => {
-      let a = (i * Math.PI) / 2,
-        L = len(m, i),
-        R = len(m, i + 1) / 2,
+      const e = contour[i],
+        L = e.length,
         g = new T.Group();
       model.add(g);
-      g.rotation.y = a;
-      g.position.set(R * Math.sin(a), 0, R * Math.cos(a));
+      g.rotation.y = (e.dir * Math.PI) / 2;
+      g.position.set((e.x + e.u - w) / 2, 0, (d - e.y - e.v) / 2);
       let wall = [i],
         paint = sel === i && idx === -1 ? 0xaddcd4 : 0xf7f2e6;
       function part(x, b, base, t) {
@@ -265,30 +272,34 @@ export function init(el, select, stop) {
       }
     });
     if (roof) {
-      let hit = [-2];
-      if (slope) {
-        box(model, hit, 0, h + 0.035, 0, w + 0.24, 0.07, d + 0.24, 0xfffdf7);
-        let g = new T.Group();
-        model.add(g);
-        g.rotation.x = Math.atan(0.1);
-        g.position.y = h + 0.34 + d * 0.05;
-        box(g, hit, 0, 0, 0, w + 0.54, 0.07, (d + 0.54) * 1.005, 0x838e94);
-        for (let x = -w / 2 - 0.2; x < w / 2 + 0.23; x += 0.125)
-          box(g, hit, x, 0.04, 0, 0.05, 0.035, (d + 0.54) * 1.005, 0xa4adb1);
-      } else {
-        box(model, hit, 0, h + 0.09, 0, w + 0.32, 0.16, d + 0.32, 0xb0b4b2);
-        if (high)
-          box(
-            model,
-            hit,
-            0,
-            h + h / 2 + 0.17,
-            0,
-            w + 0.23,
-            h,
-            d + 0.23,
-            0xc7d8dc,
-          );
+      for (const piece of pieces) {
+        const { x, y, largura: b, profundidade: t } = piece;
+        const X = x + b / 2 - w / 2,
+          Z = d / 2 - y - t / 2,
+          hit = [-2];
+        if (slope) {
+          box(model, hit, X, h + 0.035, Z, b, 0.07, t, 0xfffdf7);
+          const g = new T.Group();
+          model.add(g);
+          g.rotation.x = Math.atan(0.1);
+          g.position.set(X, h + 0.34 + 0.1 * (y + t / 2), Z);
+          box(g, hit, 0, 0, 0, b, 0.07, t * Math.hypot(1, 0.1), 0x838e94);
+          for (let pos = -b / 2 + 0.06; pos < b / 2; pos += 0.125)
+            box(
+              g,
+              hit,
+              pos,
+              0.04,
+              0,
+              0.05,
+              0.035,
+              t * Math.hypot(1, 0.1),
+              0xa4adb1,
+            );
+        } else {
+          box(model, hit, X, h + 0.09, Z, b, 0.16, t, 0xb0b4b2);
+          if (high) box(model, hit, X, h + h / 2 + 0.17, Z, b, h, t, 0xc7d8dc);
+        }
       }
     }
     if (!grouped) size();

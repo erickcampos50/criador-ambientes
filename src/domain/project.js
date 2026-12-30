@@ -1,5 +1,6 @@
+import { sync } from "./shared.js";
 import { valid } from "./room.js";
-import { layout, describe, overlap } from "./geometry.js";
+import { layout, describe, projection } from "./geometry.js";
 import { validThermal } from "./thermal.js";
 
 export const roofs = [
@@ -23,6 +24,7 @@ export function readProject(raw) {
   const data = JSON.parse(raw);
   let levels;
   switch (data?.formato) {
+    case "Vao/5":
     case "Vao/4":
       levels = data.levels;
       break;
@@ -46,22 +48,22 @@ export function readProject(raw) {
         !Number.isFinite(r.y) ||
         !roofs.includes(r.topo) ||
         !bases.includes(r.piso) ||
+        !validThermal(r.pisoTermico, "Piso") ||
+        !validThermal(r.tetoTermico, "Cobertura") ||
         !r.paredes.every(
           (p) =>
             contact.includes(p.contato) &&
+            Number.isSafeInteger(p.revisao ?? 0) &&
             validThermal(p.termica, "Parede") &&
             p.aberturas.every((o) => validThermal(o.termica, o.tipo)),
         )
       )
         throw Error("Confira o ambiente " + (index + 1) + " em P" + k);
-      if (
-        rs
-          .slice(0, index)
-          .some((a) => overlap(a, r, "x") > 0 && overlap(a, r, "y") > 0)
-      )
+      if (rs.slice(0, index).some((a) => projection(a, r) > 0))
         throw Error("Ambientes sobrepostos em P" + k);
     }
   }
+  levels.forEach(sync);
   const floor =
     Number.isInteger(data.floor) && levels[data.floor] ? data.floor : 0;
   const active =
@@ -72,7 +74,7 @@ export function readProject(raw) {
 }
 
 export function exportProject(state) {
-  return { formato: "Vao/4", ...state, resumo: describe(state.levels) };
+  return { formato: "Vao/5", ...state, resumo: describe(state.levels) };
 }
 export function historyStack(limit = 40) {
   const past = [],

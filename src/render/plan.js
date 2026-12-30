@@ -1,3 +1,4 @@
+import { area, edges, points, validShape } from "../domain/footprint.js";
 import { end } from "../domain/geometry.js";
 import { rnd } from "../domain/room.js";
 const fmt = (n) => rnd(n).toLocaleString("pt-BR");
@@ -8,13 +9,17 @@ function snap(rs, r, k, v, resize) {
   if (!resize)
     for (const b of rs)
       if (b !== r) {
-        const span = end(r, k) - r[k];
-        for (const p of [b[k], end(b, k), b[k] - span, end(b, k) - span]) {
-          if (Math.abs(p - v) < best) {
-            best = Math.abs(p - v);
-            out = p;
+        const index = k === "x" ? 0 : 1;
+        const offsets = new Set(points(r).map((pt) => pt[index]));
+        const anchors = new Set(points(b).map((pt) => pt[index] + b[k]));
+        for (const anchor of anchors)
+          for (const offset of offsets) {
+            const p = anchor - offset;
+            if (Math.abs(p - v) < best) {
+              best = Math.abs(p - v);
+              out = p;
+            }
           }
-        }
       }
   return rnd(out);
 }
@@ -27,13 +32,15 @@ function drawRoom(r, index, active, a) {
   const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
   group.dataset.r = index;
   group.setAttribute("transform", "translate(" + r.x + " " + (-r.y - d) + ")");
+  const depth = r.base ?? d,
+    cy = d - depth / 2;
   group.innerHTML =
-    '<rect width="' +
-    w +
-    '" height="' +
-    d +
+    '<polygon points="' +
+    points(r)
+      .map(([x, y]) => x + "," + (d - y))
+      .join(" ") +
     '" fill="' +
-    (active ? "#ace5d6" : "#fffdfa") +
+    (active ? "#ace5cb" : "#fffdfa") +
     '" stroke="#18564e" stroke-width=".056"/>';
   const add = (tag, attrs) => {
     const elem = document.createElementNS(group.namespaceURI, tag);
@@ -58,19 +65,22 @@ function drawRoom(r, index, active, a) {
           " · " +
           r.nome.slice(0, Math.max(2, Math.floor((w / size) * 1.48) - 4))
       : index + 1,
-    d / 2 + (show ? -0.06 : 0.34) * size,
+    cy + (show ? -0.06 : 0.34) * size,
     size,
   );
-  if (show) label(fmt(w) + " × " + fmt(d) + " m", d / 2 + size, size * 0.76);
+  if (show)
+    label(
+      r.forma ? fmt(area(r)) + " m²" : fmt(w) + " × " + fmt(d) + " m",
+      cy + size,
+      size * 0.76,
+    );
   r.paredes.forEach((p, i) =>
     p.aberturas.forEach((o) => {
-      const point = (t) =>
-        [
-          [t, d],
-          [w, d - t],
-          [w - t, 0],
-          [0, t],
-        ][i];
+      const e = edges(r)[i];
+      const point = (t) => [
+        e.x + ((e.u - e.x) * t) / e.length,
+        d - e.y - ((e.v - e.y) * t) / e.length,
+      ];
       const [x1, y1] = point(o.x),
         [x2, y2] = point(o.x + o.largura);
       add("line", {
@@ -86,13 +96,18 @@ function drawRoom(r, index, active, a) {
   if (active) {
     add("circle", {
       cx: w,
-      cy: 0,
+      cy: r.forma === "L" ? d - r.base : 0,
       r: a * 0.56,
       fill: "#bc541e",
       stroke: "#fff",
       "stroke-width": 0.04,
     });
-    add("circle", { cx: w, cy: 0, r: a * 1.1, fill: "transparent" });
+    add("circle", {
+      cx: w,
+      cy: r.forma === "L" ? d - r.base : 0,
+      r: a * 1.1,
+      fill: "transparent",
+    });
   }
   return group;
 }
@@ -162,8 +177,9 @@ export function plan(el, rs, n, move) {
   }
   svg.onpointermove = (e) => {
     if (e.pointerId !== drag?.id) return;
-    const r = { ...rs[drag.j], ...delta(e) },
-      g = drawRoom(r, drag.j, true, a);
+    const r = { ...rs[drag.j], ...delta(e) };
+    if (!validShape(r)) return;
+    const g = drawRoom(r, drag.j, true, a);
     drag.g.replaceWith(g);
     drag.g = g;
   };

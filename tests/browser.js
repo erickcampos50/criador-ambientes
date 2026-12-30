@@ -32,13 +32,11 @@ try {
   const info = () => t.locator("#info").innerText();
   const panel = () => t.locator("#panel").innerText();
   const open = async (obj) => {
-    await t
-      .locator("#local")
-      .setInputFiles({
-        name: "teste.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(JSON.stringify(obj)),
-      });
+    await t.locator("#local").setInputFiles({
+      name: "teste.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(obj)),
+    });
   };
   const snapshot = async () => {
     const waiting = t.waitForEvent("download");
@@ -145,6 +143,90 @@ try {
     await t.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     true,
   );
+  await t.evaluate(() => localStorage.clear());
+  await t.reload();
+  await click("Pavimento");
+  await click("+ U");
+  await click("Mover na planta");
+  await screen("newplan");
+  await click("Editar nº 2");
+  assert.match(await info(), /30 m²/);
+  await t.getByLabel("Ala esq. (m)").fill("1.5");
+  await t.getByLabel("Ala esq. (m)").blur();
+  assert.match(await info(), /28,5 m²/);
+  await screen("U");
+  await click("Piso · propriedades térmicas ↗");
+  await t.locator("#composition summary").tap();
+  await t.locator("#composition input").fill("Laje teste");
+  await click("Salvar composição");
+  await t.locator('[data-library="0"] summary').tap();
+  await t.locator('[data-library="0"] input').fill("Concreto teste");
+  await click("Salvar material");
+  await click("Aplicar");
+  await click("Cobertura");
+  await click("Cobertura · propriedades térmicas ↗");
+  await t.locator("#composition summary").tap();
+  await t.locator("#composition button").first().tap();
+  await t.locator('[data-library="1"] summary').tap();
+  await t.locator('[data-library="1"] button').first().tap();
+  await click("Aplicar");
+  let u = (await snapshot()).levels[0][1];
+  assert.equal(u.tetoTermico.camadas[1].nome, "Laje");
+  assert.equal(u.pisoTermico.camadas[1].nome, "Contrapiso");
+  await t.reload();
+  await t.getByText("Rascunho restaurado").waitFor();
+  assert.deepEqual((await snapshot()).levels[0][1], u);
+  await click("Editar nº 2");
+  await click("Paredes");
+  await click("Esquerda");
+  await click("+ Porta");
+  await click("Concluir");
+  await click("Propriedades térmicas ↗");
+  await click("Aplicar");
+  await click("Pavimento");
+  const sh = await snapshot();
+  assert.equal(sh.levels[0][0].paredes[1].aberturas.length, 1);
+  await t
+    .locator("#panel button")
+    .filter({ hasText: "1 · Sala" })
+    .first()
+    .tap();
+  await click("Editar nº 1");
+  await click("Paredes");
+  await click("Direita");
+  await t.getByText(/Porta 1 · vinculada/).tap();
+  await t.getByLabel("Largura (m)").fill("0.8");
+  await t.getByLabel("Largura (m)").blur();
+  assert.equal(
+    (await snapshot()).levels[0][1].paredes[7].aberturas[0].largura,
+    0.8,
+  );
+  await click("Excluir");
+  assert.equal((await snapshot()).levels[0][1].paredes[7].aberturas.length, 0);
+  await click("Desfazer");
+  assert.equal((await snapshot()).levels[0][1].paredes[7].aberturas.length, 1);
+  await click("Pavimento");
+  await t
+    .locator("#panel button")
+    .filter({ hasText: "2 · Sala em U" })
+    .first()
+    .tap();
+  await click("Editar nº 2");
+  await click("Paredes");
+  await click("Recuo");
+  await click("Encaixar sala no recuo");
+  const packed = await snapshot();
+  assert.equal(packed.levels[0][2].largura, 2.5);
+  assert.equal(packed.levels[0][2].profundidade, 3);
+  assert.equal(packed.resumo[0].paredes.length, 4);
+  await click("Mover na planta");
+  await screen("encaixe");
+  await click("Editar nº 3");
+  await click("Ficha");
+  await screen("ficha");
+  await click("Pavimento");
+  await click("Duplicar piso");
+  assert.equal((await snapshot()).resumo[1].area, 56);
   assert.deepEqual(errors, []);
   console.log(
     "OK · edição térmica, histórico, cópia, andares, persistência e planta",

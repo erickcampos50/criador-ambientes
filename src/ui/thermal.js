@@ -1,3 +1,4 @@
+import { mountCatalog } from "./catalog.js";
 import { start, result, origins, validThermal } from "../domain/thermal.js";
 const $ = (id) => document.getElementById(id),
   esc = (v) =>
@@ -96,6 +97,10 @@ export function thermal(tipo, A, prior, save) {
       " · " +
       fmt(A) +
       " m²</h2><p>Propriedades térmicas · unidades SI. Os valores iniciais são ilustrativos. Confira cada campo antes de usar.</p>";
+    s += '<div id="composition"></div>';
+    if (tipo === "Piso" || tipo === "Cobertura")
+      s +=
+        "<p>Área em projeção horizontal. Revise os filmes e a sequência das camadas. O modelo não simula o solo nem a ventilação do entreforro.</p>";
     s +=
       F("origem", "Origem dos dados", origins) +
       row(F("fonte", "Referência, produto ou observações", null));
@@ -115,7 +120,9 @@ export function thermal(tipo, A, prior, save) {
         s +=
           '<div class="hint"><b>Camada ' +
           (n + 1) +
-          "</b>" +
+          '</b><div data-library="' +
+          n +
+          '"></div>' +
           row(
             L("nome", "Material", null) +
               L("modo", "Tipo", ["Maciça", "Só resistência"]),
@@ -180,6 +187,29 @@ export function thermal(tipo, A, prior, save) {
     s +=
       "<p>UA é a condutância em regime permanente. Não inclui infiltração, abertura de portas ou ganhos solares.</p>";
     $("bodyT").innerHTML = s;
+    mountCatalog(
+      $("composition"),
+      "Composição",
+      tipo,
+      () => d,
+      (v) => {
+        d = v;
+        draw();
+      },
+    );
+    form.querySelectorAll("[data-library]").forEach((el) => {
+      const index = +el.dataset.library;
+      mountCatalog(
+        el,
+        "Material",
+        tipo,
+        () => d.camadas[index],
+        (v) => {
+          d.camadas[index] = v;
+          draw();
+        },
+      );
+    });
     form.querySelectorAll("[data-id]").forEach((el) => {
       let [obj, k] = fields[el.dataset.id];
       el.oninput = () => {

@@ -1,5 +1,7 @@
 import { thermal, summary } from "./thermal.js";
-import { faces, len, rnd } from "../domain/room.js";
+import { names, edges, recess } from "../domain/footprint.js";
+import { effective, thermalParts } from "../domain/shared.js";
+import { len, rnd } from "../domain/room.js";
 import { segments, contacts, projection } from "../domain/geometry.js";
 import { shade, contact } from "../domain/project.js";
 const num = (v) => rnd(v).toLocaleString("pt-BR"),
@@ -38,16 +40,37 @@ function contactsFor({ rooms, active, q, m }) {
               num(e.until) +
               " m" +
               (e.openings.length
-                ? '<p class="attention">Revise o contato com o vão ' +
+                ? '<p class="summary">Vão no contato · ' +
                   e.openings.join(", ") +
                   ".</p>"
                 : ""),
           )
           .join("") +
+        (m.paredes[n].trechos?.some((t) => t.conflito)
+          ? "<br><strong>Vão não sincronizado. Confira posição, altura e folgas dos dois lados antes de usar as áreas.</strong>"
+          : "") +
         "</div>"
       : "";
     return { label, details };
   };
+}
+function breakdown(ctx, f) {
+  const p = ctx.m.paredes[f];
+  if (p.trechos?.some((t) => t.conflito)) return [];
+  return thermalParts(ctx.rooms, ctx.active, f).flatMap((t) =>
+    t.termica
+      ? [
+          (t.vizinho === undefined
+            ? p.trechos?.length
+              ? "Sem vizinho · "
+              : ""
+            : "Com nº " + (t.vizinho + 1) + " · ") +
+            num(t.area) +
+            " m² · " +
+            summary(t.termica, t.area),
+        ]
+      : [],
+  );
 }
 export function wallPanel(
   { btn, field, row, options, title, note },
@@ -55,6 +78,7 @@ export function wallPanel(
   { edit, go, add, insert, facade, clipboard, say },
 ) {
   const { m, i, j, q } = ctx;
+  const faces = names(m);
   const p = m.paredes[i],
     o = p.aberturas[j],
     l = len(m, i),
@@ -82,7 +106,7 @@ export function wallPanel(
         faces
           .map((v, n) => btn(v, () => go(1, n, -1, true), n === i ? "on" : ""))
           .join(""),
-        "faces",
+        "faces sides",
       ) +
       title(faces[i] + " · " + num(l) + " m") +
       note(
@@ -100,7 +124,13 @@ export function wallPanel(
       p.aberturas
         .map((v, k) =>
           btn(
-            v.tipo + " " + (k + 1) + " <small>" + unit(v) + " &nbsp; ›</small>",
+            v.tipo +
+              " " +
+              (k + 1) +
+              (v.espelho ? " · vinculada" : "") +
+              " <small>" +
+              unit(v) +
+              " &nbsp; ›</small>",
             () => go(1, i, k),
             "item",
           ),
@@ -175,12 +205,25 @@ export function wallPanel(
   }
   if (j === -1) {
     s += side(i).details;
+    if (p.trechos?.length)
+      s += note(
+        "Editar esta parede atualiza a composição nos trechos compartilhados. A sequência das camadas é invertida no vizinho.",
+      );
     s +=
-      row(btn("Vista da fachada", () => facade(i))) +
-      row(btn("Adicionar sala nesta parede", () => insert(i))) +
+      row(btn("Vista da fachada", () => facade(edges(m)[i].dir))) +
+      row(
+        btn(
+          recess(m, i)
+            ? "Encaixar sala no recuo"
+            : "Adicionar sala nesta parede",
+          () => insert(i),
+        ),
+      ) +
       row(
         btn("Copiar vãos", () => {
-          clipboard.openings = structuredClone(p.aberturas);
+          clipboard.openings = p.aberturas.map(({ espelho, ...v }) =>
+            structuredClone(v),
+          );
           say("Vãos copiados");
         }) +
           btn("Colar vãos", () => {
@@ -206,17 +249,22 @@ export function wallPanel(
     );
   }
   if (j !== -2) {
-    let target = o || p,
+    let target = o || { termica: effective(m, i) },
       A = o ? o.largura * o.altura : f.opaca_m2;
     let link =
       btn(
         "Propriedades térmicas  ↗",
         () =>
           thermal(o?.tipo || "Parede", A, target.termica, (d) =>
-            edit((_, p, o) => ((o || p).termica = d), j, true),
+            edit((_, p, o) => ((o || p).termica = d), j, true, !o),
           ),
         "item sel",
-      ) + (target.termica ? note(summary(target.termica, A)) : "");
+      ) +
+      (o
+        ? o.termica
+          ? note(summary(o.termica, A))
+          : ""
+        : breakdown(ctx, i).map(note).join(""));
     let pos = s.indexOf("<h2>"),
       end = s.indexOf("</h2>", pos) + 5;
     s = s.slice(0, end) + link + s.slice(end);
@@ -226,6 +274,7 @@ export function wallPanel(
 }
 export function reportPanel({ btn, title, note }, ctx, go) {
   const { m, q, levels, floor } = ctx;
+  const faces = names(m);
   const side = contactsFor(ctx);
   let s = "";
   s =
@@ -300,10 +349,13 @@ export function reportPanel({ btn, title, note }, ctx, go) {
         num(upper) +
         " m². Confira altura e cobertura.",
     );
+  for (const [title, data] of [
+    ["Piso", m.pisoTermico],
+    ["Cobertura", m.tetoTermico],
+  ])
+    if (data) s += note(title + " · " + summary(data, q.piso_m2));
   const properties = m.paredes.flatMap((p, n) => [
-    ...(p.termica
-      ? [faces[n] + " · " + summary(p.termica, q.faces[n].opaca_m2)]
-      : []),
+    ...breakdown(ctx, n).map((line) => faces[n] + " · " + line),
     ...p.aberturas.flatMap((o, index) =>
       o.termica
         ? [

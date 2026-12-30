@@ -1,4 +1,4 @@
-function layer(nome = "Material", mm = 20, k = 1, rho = 1800, cp = 900) {
+export function layer(nome = "Material", mm = 20, k = 1, rho = 1800, cp = 900) {
   return {
     nome,
     mm,
@@ -25,13 +25,24 @@ export function start(tipo) {
     Rse: 0.04,
     Rsi: 0.13,
     camadas:
-      tipo === "Porta"
-        ? [layer("Madeira", 35, 0.15, 600, 1600)]
-        : [
-            layer("Reboco externo"),
-            layer("Núcleo equivalente", 140, 0.7, 1200, 850),
-            layer("Reboco interno"),
-          ],
+      tipo === "Piso"
+        ? [
+            layer("Laje", 100, 1.75, 2300, 900),
+            layer("Contrapiso", 30, 1.15, 2000, 1000),
+          ]
+        : tipo === "Cobertura"
+          ? [
+              layer("Telha", 6, 0.65, 1700, 840),
+              { ...layer("Câmara de ar"), modo: "Só resistência" },
+              layer("Forro", 8, 0.2, 900, 1000),
+            ]
+          : tipo === "Porta"
+            ? [layer("Madeira", 35, 0.15, 600, 1600)]
+            : [
+                layer("Reboco externo"),
+                layer("Núcleo equivalente", 140, 0.7, 1200, 850),
+                layer("Reboco interno"),
+              ],
   };
 }
 export function result(d, A) {
@@ -72,7 +83,7 @@ export function validThermal(t, type) {
     return false;
   if (
     (type === "Janela" && t.modelo !== "Vidro") ||
-    (type === "Parede" && t.modelo === "Vidro")
+    (!["Janela", "Porta"].includes(type) && t.modelo === "Vidro")
   )
     return false;
   if (!["Camadas", "Vidro", "U global"].includes(t.modelo)) return false;
