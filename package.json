@@ -1,1 +1,22 @@
-{"type":"module","scripts":{"build":"bash build"},"dependencies":{"three":"0.180.0","esbuild":"0.28.2"}}
+{
+  "name": "criador-ambientes",
+  "version": "4.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node --test tests/*.test.js",
+    "check": "npm test && npm run build",
+    "test:browser": "node tests/browser.js"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.56.1"
+  }
+}

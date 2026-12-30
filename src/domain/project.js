@@ -1,0 +1,106 @@
+import { valid } from "./room.js";
+import { layout, describe, overlap } from "./geometry.js";
+import { validThermal } from "./thermal.js";
+
+export const roofs = [
+  "Em aberto",
+  "Forro PVC + telha de fibrocimento",
+  "Laje exposta",
+  "Pavimento acima",
+];
+export const bases = ["A confirmar", "Solo", "Pavimento inferior", "Exterior"];
+export const contact = [
+  "A confirmar",
+  "Exterior",
+  "Sala climatizada",
+  "Sala sem climatização",
+  "Corredor",
+];
+export const shade = (p) =>
+  ["Brise", "Marquise"].includes(p.protecao) ? p.protecao : "Telhadinho";
+
+export function readProject(raw) {
+  const data = JSON.parse(raw);
+  let levels;
+  switch (data?.formato) {
+    case "Vao/4":
+      levels = data.levels;
+      break;
+    case "Vao/2":
+      levels = [layout(data.rooms)];
+      break;
+    case "Sala/1":
+      levels = [layout([data])];
+      break;
+    default:
+      throw Error("Formato desconhecido");
+  }
+  if (!Array.isArray(levels) || !levels.length) throw Error("Sem pavimentos");
+  for (const [k, rs] of levels.entries()) {
+    if (!Array.isArray(rs)) throw Error("Pavimento inválido");
+    for (const [index, r] of rs.entries()) {
+      if (
+        !valid(r) ||
+        typeof r.nome !== "string" ||
+        !Number.isFinite(r.x) ||
+        !Number.isFinite(r.y) ||
+        !roofs.includes(r.topo) ||
+        !bases.includes(r.piso) ||
+        !r.paredes.every(
+          (p) =>
+            contact.includes(p.contato) &&
+            validThermal(p.termica, "Parede") &&
+            p.aberturas.every((o) => validThermal(o.termica, o.tipo)),
+        )
+      )
+        throw Error("Confira o ambiente " + (index + 1) + " em P" + k);
+      if (
+        rs
+          .slice(0, index)
+          .some((a) => overlap(a, r, "x") > 0 && overlap(a, r, "y") > 0)
+      )
+        throw Error("Ambientes sobrepostos em P" + k);
+    }
+  }
+  const floor =
+    Number.isInteger(data.floor) && levels[data.floor] ? data.floor : 0;
+  const active =
+    Number.isInteger(data.active) && levels[floor][data.active]
+      ? data.active
+      : 0;
+  return { levels, floor, active };
+}
+
+export function exportProject(state) {
+  return { formato: "Vao/4", ...state, resumo: describe(state.levels) };
+}
+export function historyStack(limit = 40) {
+  const past = [],
+    future = [];
+  function save(list, state) {
+    list.push(structuredClone(state));
+    if (list.length > limit) list.shift();
+  }
+  return {
+    get canUndo() {
+      return past.length > 0;
+    },
+    get canRedo() {
+      return future.length > 0;
+    },
+    record(state) {
+      save(past, state);
+      future.length = 0;
+    },
+    undo(state) {
+      if (!past.length) return;
+      save(future, state);
+      return past.pop();
+    },
+    redo(state) {
+      if (!future.length) return;
+      save(past, state);
+      return future.pop();
+    },
+  };
+}
