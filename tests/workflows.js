@@ -137,7 +137,11 @@ try {
   await t.locator("#all").tap();
   await screen("revisao");
   await checkWidth();
-  await t.locator("#batch > summary").tap();
+  await click("Editar em lote (1)");
+  assert.ok(await t.locator("#selection").isHidden());
+  await click("Seleção");
+  assert.ok(await t.locator("[data-select]").isChecked());
+  await click("Editar em lote (1)");
   await field("number").check();
   await field("prefix").fill("Dormitório");
   await click("Conferir e aplicar");
@@ -213,6 +217,7 @@ try {
   };
   const books = { ...room(6, 8), nome: "Acervo", x: 0, y: 0 };
   await open({ formato: "Vao/6", levels: [[library], [books]] });
+  await click("Sala");
   await click("Ficha");
   await t.locator("#vertical").tap();
   await click("Composição da laje entre pisos");
@@ -222,13 +227,71 @@ try {
   assert.equal(saved.revisao[0].teto.rest, 48);
   assert.ok(saved.levels[0][0].lajeTermica);
   await click("Pavimento");
-  await click("P1");
+  await t.locator("#floorChoice").selectOption("1");
+  await click("Andares");
   await click("Duplicar piso");
   const floors = await snapshot();
   assert.equal(floors.levels[2][0].nome, "Acervo 301");
   assert.equal(floors.revisao[2].piso.linked, 48);
   await click("Desfazer");
   assert.equal((await snapshot()).levels.length, 2);
+  // Navigation should never mutate the model.
+  const beforeSearch = await snapshot();
+  await t.keyboard.press("Control+k");
+  const query = t.locator(".picker[open] input");
+  await query.fill("acervo");
+  await query.press("Enter");
+  assert.equal(await t.locator("#heading b").innerText(), "Acervo");
+  await click("Recolher painel");
+  const size = () => t.locator("main").getAttribute("data-size");
+  assert.equal(await size(), "0");
+  assert.ok(await t.locator("#panel").isHidden());
+  await click("Restaurar painel");
+  const grip = await t.locator("#grip").boundingBox();
+  await t.mouse.move(grip.x + 80, grip.y + 7);
+  await t.mouse.down();
+  await t.mouse.move(grip.x + 80, grip.y - 95, { steps: 5 });
+  await t.mouse.up();
+  assert.equal(await size(), "2");
+  await t.keyboard.press("Escape");
+  assert.equal(await size(), "1");
+  const search = async (value) => {
+    await click("Buscar comandos e ambientes");
+    await query.fill(value);
+    await query.press("Enter");
+  };
+  await search("orientacao");
+  assert.equal(await t.locator("#label").inputValue(), "Acervo");
+  await search("brise");
+  assert.ok(await t.locator('[data-section="2"]').isVisible());
+  await search("janela");
+  assert.ok(await t.locator('[data-section="0"]').isVisible());
+  assert.deepEqual((await snapshot()).levels, beforeSearch.levels);
+  await click("Projeto");
+  await click("Exemplo 3 pisos");
+  await t.locator("#roomFilter").fill("corredor");
+  assert.equal(await t.locator("[data-listroom]:visible").count(), 1);
+  await t.setViewportSize({ width: 320, height: 660 });
+  const noOverflow = () =>
+    t
+      .locator("#panel")
+      .evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth + 1 &&
+          document.documentElement.scrollWidth <= innerWidth,
+      );
+  assert.ok(await noOverflow());
+  await click("Andares");
+  assert.ok(await noOverflow());
+  await click("Sala");
+  await click("Paredes");
+  assert.ok(await noOverflow());
+  await click("Detalhes");
+  assert.ok(await noOverflow());
+  await click("Sala");
+  await t.setViewportSize({ width: 390, height: 348 });
+  await t.getByLabel("Largura (m)").focus();
+  assert.ok((await t.locator("#panel").boundingBox()).height > 150);
   assert.deepEqual(errors, []);
   console.log(
     "OK · vistoria, uso, lote, exportação, encaixe" +

@@ -1,4 +1,4 @@
-# Vão 6.1
+# Vão 6.2
 
 Editor 3D de ambientes para levantamentos de campo. Permite descrever a geometria e as propriedades térmicas de uma sala ou de vários pavimentos. Funciona no navegador, sem cadastro ou envio dos levantamentos para um servidor.
 
@@ -6,11 +6,20 @@ Editor 3D de ambientes para levantamentos de campo. Permite descrever a geometri
 
 Abra o arquivo `index.html` em um navegador com WebGL 2. Esse arquivo inclui o aplicativo completo, com Three.js incorporado. No celular, abra no navegador em vez da prévia de documentos do gerenciador de arquivos.
 
+## Orientação na tela
+
+No celular em pé, arraste a alça acima do nome do ambiente ou use as setas. Recolha o painel para inspecionar o 3D, mantenha a altura intermediária para ajustar medidas ou expanda para editar listas. Tocar em uma parede no 3D pausa o giro e reabre o painel. A câmera reúne os controles de vista e zoom. Em telas largas, o painel fica ao lado do modelo.
+
+- **Sala** reúne o uso, as dimensões, a vistoria e quatro atalhos. Em **Piso e norte** ficam o nome, o azimute geral e a condição sob o piso. **Ficha** mostra o levantamento do ambiente atual.
+- **Paredes** permite mudar de face pelas setas ou pela lista. Use **Inserir** para criar aberturas, **Elementos** para editar o que já existe e **Detalhes** para configurar contato, composição térmica, cópias e proteções.
+- **Pavimento** agrupa **Ambientes**, **Andares** e **Resumo**. A lista ganha um filtro quando há mais de quatro ambientes. A opção **Est. nº** considera somente o ambiente selecionado.
+- **Revisão** reúne pendências, edição em lote e EnergyPlus. Depois de marcar ambientes, toque em **Editar em lote**. Confira o total fora do filtro atual. **Seleção** volta à lista e mantém as marcações e os ajustes ainda em edição.
+- A **lupa** busca ferramentas, nomes de ambientes e zonas em todos os andares. Experimente “brise”, “orientacao” ou “Sala 102”. No teclado, use Ctrl+K ou ⌘K, setas e Enter. Esc fecha a busca.
+- O menu **vão ⌄** abre projetos, cria modelos e carrega o exemplo de três pisos. **Salvar** baixa o JSON editável.
+
 ## Estimativa rápida
 
-Em **Sala**, escolha o uso, confira largura, profundidade e pé-direito e toque em **Estimar carga**. O cálculo roda no navegador, inclusive offline. A troca do perfil conserva as medidas e os valores manuais. **Novo projeto** começa outro modelo. Se o projeto anterior tiver um nome ambíguo como “Sala 101”, escolha o perfil adequado. Em um prédio use **Revisão → Marcar visíveis → Ações em lote → Uso e zonas** para fazer isso de uma vez.
-
-No celular, o editor mantém o 3D e uma única linha de abas. A barra inferior oferece a revisão do projeto e a estimativa do ambiente ativo. O painel **Sala** reúne medidas, vistoria e perfil. Os grupos recolhidos guardam orientação, piso, fontes, horários e outros parâmetros de refinamento. Nas paredes, as aberturas precedem a edição térmica. A revisão destaca os ambientes que exigem atenção geométrica, de uso ou de contato vertical. A lista completa continua mostrando hipóteses, origens e materiais.
+Em **Sala**, escolha o uso, confira largura, profundidade e pé-direito e toque em **Estimar**. O cálculo roda no navegador, inclusive offline. A troca do perfil conserva as medidas e os valores manuais. **Novo projeto** começa outro modelo. Se o projeto anterior tiver um nome ambíguo como “Sala 101”, escolha o perfil adequado. Em um prédio use **Revisão → Marcar visíveis → Editar em lote → Uso e zonas** para fazer isso de uma vez.
 
 1. Confira o cenário **Sem sol** e alterne para **Com sol**. Veja a decomposição em watts. Os dois cenários mostram sensibilidade a hipóteses distintas. Nenhum deles é limite estatístico ou capacidade nominal recomendada.
 2. Em **Ajustar exposição, uso e clima**, faça comparações sem alterar o projeto. As sugestões aparecem em cinza. Um número digitado, inclusive zero, substitui apenas aquele parâmetro. Apagar o valor volta a usar a sugestão. A vazão sugerida acompanha a ocupação efetiva.
@@ -93,8 +102,8 @@ A cobertura é plana no cálculo e o brise é aproximado por uma proteção hori
 ## Edição pela cena 3D
 
 1. Em **Sala**, informe as medidas internas em metros. O azimute da frente vale para todos os andares e independe da posição da câmera. O norte corresponde a 0° e o leste a 90°.
-2. Toque em uma parede para pausar o giro e adicionar um vão. A posição é medida da esquerda para a direita para quem olha de fora. Em **Paredes**, também é possível copiar os vãos de uma face e colá-los em outra, ou adicionar proteção solar.
-3. Use **Sala → Piso, orientação e nome** para definir o piso e **Cobertura** para indicar o que há acima do teto. Os valores iniciais da edição térmica são exemplos. Confira as hipóteses e registre as fontes.
+2. Toque em uma parede para pausar o giro e adicionar um vão. A posição é medida da esquerda para a direita para quem olha de fora. Em **Paredes → Detalhes**, também é possível copiar os vãos de uma face e colá-los em outra, ou adicionar proteção solar.
+3. Use **Sala → Piso e norte** para definir o piso e **Cobertura** para indicar o que há acima do teto. Os valores iniciais da edição térmica são exemplos. Confira as hipóteses e registre as fontes.
 4. Confira em **Ficha** a área de piso, o volume, as áreas brutas e opacas, as aberturas, os contatos e as propriedades informadas.
 5. Toque em **Salvar** para baixar o projeto em JSON. Use **Abrir** para continuar em outro aparelho ou em uma nova versão do aplicativo.
 
@@ -110,7 +119,7 @@ A ficha contabiliza cada lado em sua respectiva sala. No resumo do pavimento em 
 
 ## Modelos de parede e cobertura
 
-Em **Paredes → Propriedades térmicas → Modelos de parede**, escolha entre bloco cerâmico, bloco de concreto, concreto maciço, drywall simples ou com lã mineral, painel sanduíche e madeira. Edite a composição antes de aplicar. Os dados são exemplos sem validação normativa.
+Em **Paredes → Detalhes → Propriedades térmicas → Modelos de parede**, escolha entre bloco cerâmico, bloco de concreto, concreto maciço, drywall simples ou com lã mineral, painel sanduíche e madeira. Edite a composição antes de aplicar. Os dados são exemplos sem validação normativa.
 
 Em **Cobertura → Telhado**, combine telha de fibrocimento, cerâmica, metálica ou sanduíche com EPS com forro de PVC, gesso ou madeira, laje ou a opção sem forro. Também há laje exposta, laje com isolamento, laje com forro de gesso e pavimento acima. A opção **Em aberto** deixa a caracterização pendente.
 
@@ -119,9 +128,9 @@ O desenho do telhado é esquemático. A inclinação não altera a área ou o vo
 ## Experimento com dois pavimentos
 
 1. Comece com a sala padrão de 5 × 4 m. Em **Pavimento**, toque em **+ U** e **Editar nº 2**. A sala em U mede 6 × 6 m por fora, com faixa frontal de 3 m e duas alas de 2 m. Sua área de piso é 30 m².
-2. Em **Paredes**, escolha **Recuo** e **Encaixar sala no recuo**. O editor cria uma sala de 2 × 3 m que toca três paredes do U. O total do piso passa de 50 para 56 m².
+2. Em **Paredes**, escolha **Recuo → Detalhes → Encaixar sala no recuo**. O editor cria uma sala de 2 × 3 m que toca três paredes do U. O total do piso passa de 50 para 56 m².
 3. Edite a sala nº 3 e crie uma porta na frente. Volte ao recuo da sala nº 2 para conferir a mesma porta pelo outro lado.
-4. Em **Pavimento**, escolha **Duplicar piso**. Confira os 112 m² acumulados em **Prédio**. Para copiar apenas uma parte, marque os ambientes na lista e escolha **Só marcados**. As cópias são independentes do andar de origem.
+4. Em **Pavimento → Andares**, escolha **Duplicar piso**. Confira os 112 m² acumulados em **Prédio**. Para copiar apenas uma parte, marque os ambientes na lista e escolha **Só marcados**. As cópias são independentes do andar de origem.
 
 ## Convenções de modelagem
 
@@ -133,7 +142,7 @@ O desenho do telhado é esquemático. A inclinação não altera a área ou o vo
 
 ## Propriedades e biblioteca local
 
-Abra **Propriedades térmicas** para editar uma parede, porta, janela, piso ou cobertura. Use **Biblioteca de composições** para salvar e aplicar conjuntos compatíveis. **Materiais salvos** está disponível em cada camada. A aplicação cria uma cópia. Editar ou excluir um item da biblioteca preserva os dados já aplicados.
+Abra **Propriedades térmicas** para editar uma parede, porta, janela, piso ou cobertura. Cada camada mostra o material e a espessura ou resistência. Toque na camada para abrir seus campos. Use **Biblioteca de composições** para salvar e aplicar conjuntos compatíveis. **Materiais salvos** está disponível em cada camada. A aplicação cria uma cópia. Editar ou excluir um item da biblioteca preserva os dados já aplicados.
 
 Para camadas em série, R inclui as resistências superficiais, U = 1/R e UA = U × área. A capacidade por área soma espessura × densidade × calor específico das camadas com massa. O resultado é parcial para camadas com apenas a resistência informada. A ficha desconta os vãos e separa os trechos de parede por vizinho. Piso e cobertura usam a projeção horizontal. Confira os filmes superficiais e a ordem das camadas conforme a situação.
 
@@ -169,6 +178,7 @@ Os dois últimos comandos usam o Chrome instalado. Defina `ENERGYPLUS` com o cam
 | src/domain/review.js e energy.js | Revisão, lotes, zonas, lajes, epJSON e leitura do CSV |
 | src/storage.js | Rascunho e biblioteca local |
 | src/render | Cena Three.js e planta SVG |
+| src/ui/workspace.js | Alturas do painel, navegação por seção e busca |
 | src/ui | Painéis, formulários e estilos |
 | src/app.js | Comandos e seleção atual |
 | scripts/build.js | Geração do HTML com JS, CSS e licença do Three.js |

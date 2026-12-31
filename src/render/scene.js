@@ -67,7 +67,12 @@ export function init(el, select, stop) {
     cam.updateProjectionMatrix();
     dirty = true;
   }
-  new ResizeObserver(size).observe(el);
+  // Resizing clears the WebGL buffer. Redraw before the next paint while dragging.
+  new ResizeObserver(() => {
+    size();
+    renderer.render(scene, cam);
+    dirty = false;
+  }).observe(el);
   controls.addEventListener("change", () => (dirty = true));
   let prev,
     ray = new T.Raycaster();

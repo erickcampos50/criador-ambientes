@@ -101,7 +101,7 @@ export function review(state, { commit, locate, energy }) {
     zones = zonesReport(levels);
   const kinds = [...new Set(rows.flatMap((a) => a.items.map((t) => t.kind)))];
   const body =
-    '<div class="review-head"><b>' +
+    '<div id="selection"><div class="review-head"><b>' +
     rows.length +
     (rows.length === 1 ? " ambiente" : " ambientes") +
     " · " +
@@ -146,8 +146,8 @@ export function review(state, { commit, locate, energy }) {
         ...kinds,
       ]),
     ]) +
-    '<input name="query" aria-label="Buscar nome ou zona" placeholder="Buscar nome ou zona"><div class="row"><button type="button" id="all">Marcar visíveis</button><button type="button" id="clear">Limpar</button></div><div id="counter"></div><div id="checks"></div>' +
-    '<details id="batch"><summary>Ações em lote</summary><p>Somente as linhas marcadas serão alteradas. As protegidas serão mantidas. A confirmação de lajes é feita a partir do andar inferior e vale também para o vizinho acima.</p>' +
+    '<input name="query" aria-label="Buscar nome ou zona" placeholder="Buscar nome ou zona"><div class="row"><button type="button" id="all">Marcar visíveis</button><button type="button" id="clear">Limpar</button></div><div id="counter"></div><div id="checks"></div></div>' +
+    '<section id="batch" hidden><div class="summary" id="selectionSummary"></div>' +
     '<label class="tick"><input type="checkbox" name="number">Numerar por andar e tipo · 101, 102…</label>' +
     group([
       input("prefix", "Prefixo opcional", ""),
@@ -159,7 +159,7 @@ export function review(state, { commit, locate, energy }) {
       "Confirmar contatos",
       "Desvincular",
     ]) +
-    "<p>As condições abaixo valem para a área sem laje vinculada. Ao substituir uma condição, a composição anterior dessa área é retirada.</p>" +
+    "<p>Confirme lajes a partir do andar inferior. A confirmação vale para os dois lados. As condições abaixo valem para a área sem laje vinculada. Ao substituir uma condição, a composição anterior dessa área é retirada.</p>" +
     group([
       select("piso", "Base", ["Manter", ...bases]),
       select("topo", "Cobertura", ["Manter", ...roofs]),
@@ -190,7 +190,7 @@ export function review(state, { commit, locate, energy }) {
       input("TV", "Transm. visível", "", 0, 1),
       input("fonte", "Fonte do vidro", ""),
     ]) +
-    '</details><label class="tick"><input name="keep" type="checkbox" checked>Preservar condições e materiais preenchidos</label></details>';
+    '</details><label class="tick"><input name="keep" type="checkbox" checked>Preservar condições e materiais preenchidos</label></section>';
   const marked = new Set();
   const dlg = sheet(
     "Revisão do projeto",
@@ -198,10 +198,8 @@ export function review(state, { commit, locate, energy }) {
     "Revisar lote",
     (v) => {
       if (!marked.size) throw Error("Marque pelo menos um ambiente.");
-      const details = dlg.querySelector("#batch");
-      if (!details.open) {
-        details.open = true;
-        details.scrollIntoView({ block: "start" });
+      if ($("#batch").hidden) {
+        switchMode(true);
         return false;
       }
       const glass = [v.U, v.SHGC, v.TV].some(Boolean);
@@ -287,7 +285,8 @@ export function review(state, { commit, locate, energy }) {
       " · " +
       list.length +
       (list.length === 1 ? " visível" : " visíveis");
-    $(".main").textContent = $("#batch").open
+    $(".main").disabled = !marked.size;
+    $(".main").textContent = !$("#batch").hidden
       ? "Conferir e aplicar"
       : "Editar em lote (" + marked.size + ")";
   }
@@ -380,7 +379,36 @@ export function review(state, { commit, locate, energy }) {
         .join("") || "<p>Sem ambientes neste filtro.</p>";
     counter();
   }
-  $("#batch").ontoggle = counter;
+  let scroll = 0;
+  function switchMode(editing) {
+    const body = $(".formbody");
+    if (editing) scroll = body.scrollTop;
+    $("#selection").hidden = editing;
+    $("#batch").hidden = !editing;
+    $(".sheet-title h2").textContent = editing
+      ? "Ações em lote"
+      : "Revisão do projeto";
+    $(".backbtn").textContent = editing ? "Seleção" : "Voltar";
+    $("#selectionSummary").textContent =
+      marked.size +
+      (marked.size === 1 ? " ambiente marcado" : " ambientes marcados") +
+      " · " +
+      (marked.size - list.filter((a) => marked.has(id(a.k, a.n))).length) +
+      " fora do filtro atual. Ambientes protegidos ficam de fora.";
+    $("[role=alert]").textContent = "";
+    form.noValidate = !editing;
+    body.scrollTop = editing ? 0 : scroll;
+    counter();
+  }
+  form.noValidate = true;
+  $(".backbtn").onclick = () =>
+    $("#batch").hidden ? dlg.close() : switchMode(false);
+  dlg.oncancel = (e) => {
+    if (!$("#batch").hidden) {
+      e.preventDefault();
+      switchMode(false);
+    }
+  };
   for (const key of ["level", "kind", "query"])
     form.elements[key].oninput = draw;
   $("#all").onclick = () => {

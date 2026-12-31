@@ -10,7 +10,7 @@ import {
 import { thermal, summary } from "./thermal.js";
 
 export function roofPanel(
-  { title, note, row, btn },
+  { choice, note, row, btn },
   m,
   change,
   save,
@@ -18,19 +18,7 @@ export function roofPanel(
 ) {
   const current = pitched[m.topo];
 
-  const choice = (label, selected, next) =>
-    btn(
-      label + (selected ? " ✓" : ""),
-      () => {
-        if (!selected) change(next);
-      },
-      selected ? "on" : "",
-    );
-  let s =
-    title("Acima da sala") +
-    note(
-      "O pé-direito vai até a face interna do teto. As áreas usam a projeção horizontal.",
-    );
+  let s = "";
   if (!surface)
     return (
       s +
@@ -44,38 +32,21 @@ export function roofPanel(
         surface.toLocaleString("pt-BR") +
         " m² sem laje vinculada.",
     );
-  s += row(
-    choice("Telhado", !!current, roofName("Fibrocimento", "Forro PVC")) +
-      Object.keys(flatRoofs)
-        .map((name) => choice(name, m.topo === name, name))
-        .join(""),
-    "roof-choices",
+  s += choice(
+    "Acima do ambiente",
+    ["Telhado", ...Object.keys(flatRoofs)],
+    current ? "Telhado" : m.topo,
+    (v) => change(v === "Telhado" ? roofName("Fibrocimento", "Forro PVC") : v),
   );
   if (current) {
-    s +=
-      "<h3>Tipo de telha</h3>" +
-      row(
-        Object.keys(tiles)
-          .map((tile) =>
-            choice(tile, tile === current.tile, roofName(tile, current.lining)),
-          )
-          .join(""),
-        "roof-choices",
-      );
-    s +=
-      "<h3>Fechamento interno</h3>" +
-      row(
-        ceilings
-          .map((lining) =>
-            choice(
-              lining,
-              lining === current.lining,
-              roofName(current.tile, lining),
-            ),
-          )
-          .join(""),
-        "roof-choices",
-      );
+    s += row(
+      choice("Telha", Object.keys(tiles), current.tile, (v) =>
+        change(roofName(v, current.lining)),
+      ) +
+        choice("Fechamento", ceilings, current.lining, (v) =>
+          change(roofName(current.tile, v)),
+        ),
+    );
     s += note(
       current.lining === "Sem forro"
         ? "Sem forro, informe um pé-direito médio para estimar o volume. A inclinação no desenho é ilustrativa."
@@ -87,7 +58,7 @@ export function roofPanel(
     s += note(
       "Cobertura ainda não definida. Selecione Telhado para combinar telha e forro.",
     );
-  s += '<div class="summary"><b>' + m.topo + "</b></div>";
+
   s += btn(
     "Cobertura · propriedades térmicas ↗",
     () =>

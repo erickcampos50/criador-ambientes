@@ -1,3 +1,10 @@
+import {
+  workspace,
+  chooser,
+  icon,
+  bindSections,
+  fold,
+} from "./ui/workspace.js";
 import { estimatePanel } from "./ui/estimate.js";
 import { climate } from "./domain/energy.js";
 import { kindOf, profileNames, resolveUse } from "./domain/defaults.js";
@@ -7,7 +14,7 @@ import { changeReport, inspect, surface, batch, id } from "./domain/review.js";
 import { energyPanel } from "./ui/energy.js";
 import { roofPanel } from "./ui/roof.js";
 import { persist, restore } from "./storage.js";
-import { area, edges, recess } from "./domain/footprint.js";
+import { names, area, edges, recess } from "./domain/footprint.js";
 import { prepareEdit, sync, copySelection } from "./domain/shared.js";
 import { thermal, summary } from "./ui/thermal.js";
 import { polygon } from "./domain/room.js";
@@ -44,6 +51,13 @@ let levels = [layout(rooms)],
   mode = 0,
   map = false;
 const clipboard = {};
+let wallPart = 0,
+  floorPart = 0;
+const uiShell = workspace(() => {
+  if (tab === 1 && j !== -1) go(1);
+  else if (tab !== 0) go(0);
+});
+
 const overlay = document.createElement("div");
 overlay.className = "plan";
 $("stage").append(overlay);
@@ -237,7 +251,7 @@ function stack(t) {
             rooms,
             rooms.map((_, n) => n).filter((n) => marked.has(n)),
           );
-  if (t === 2 && !a.length) return say("Selecione ambientes na lista abaixo.");
+  if (t === 2 && !a.length) return say("Marque salas em Ambientes.");
   let next = structuredClone(levels);
   next.splice(floor + 1, 0, a);
   next.forEach(sync);
@@ -261,6 +275,7 @@ function stack(t) {
   levels = next;
   map = false;
   mode = 1;
+  floorPart = 0;
   load(floor + 1);
 }
 function say(s) {
@@ -273,7 +288,11 @@ try {
   view = init(
     $("stage"),
     (f, k = -1, z) => {
-      if (f === -3) return load(z, k);
+      uiShell.reveal();
+      if (f === -3) {
+        floorPart = 0;
+        return load(z, k);
+      }
       if (tab === 4) return;
       if (f < 0) go(f === -1 ? 0 : 2);
       else go(1, f, k);
@@ -287,11 +306,16 @@ try {
 function spin(b) {
   moving = b;
   view.spin(b);
-  $("spin").textContent = b ? "Ⅱ Pausar" : "↻ Girar";
+  const btn = $("spin");
+  btn.innerHTML = icon(b ? "pause" : "spin", 19);
+  btn.title = b ? "Pausar giro" : "Retomar giro";
+  btn.setAttribute("aria-label", btn.title);
   $("spin").className = b ? "on" : "";
 }
 function go(t, f = i, k = -1, focus = false) {
   if (!rooms.length) t = 4;
+  if (t !== 4 || tab !== 4) floorPart = 0;
+  if (t !== 1 || tab !== 1) wallPart = 0;
   spin(false);
   tab = t;
   i = m.paredes[f] ? f : 0;
@@ -394,15 +418,35 @@ function render(keep = false) {
     actions = [];
   function btn(s, fn, c = "", id = "") {
     return (
-      '<button id="' +
-      id +
-      '" class="' +
+      "<button " +
+      (id ? 'id="' + id + '" ' : "") +
+      'class="' +
       c +
       '" data-a="' +
       (actions.push(fn) - 1) +
       '">' +
       s +
       "</button>"
+    );
+  }
+  function choice(label, values, value, action) {
+    return (
+      "<label>" +
+      label +
+      '<select data-choice="' +
+      (actions.push(action) - 1) +
+      '">' +
+      values
+        .map(
+          (v) =>
+            "<option " +
+            (value === v ? "selected" : "") +
+            ">" +
+            v +
+            "</option>",
+        )
+        .join("") +
+      "</select></label>"
     );
   }
   function field(title, key, val, min = 0.05, max = 30, step = 0.01) {
@@ -440,28 +484,41 @@ function render(keep = false) {
   }
   let s = "",
     row = (v, c = "") => '<div class="row ' + c + '">' + v + "</div>",
-    title = (t) => "<h2>" + t + "</h2>",
     note = (v) => "<p>" + v + "</p>";
-  const ui = { btn, field, options, row, note, title },
+  const ui = { choice, btn, field, options, row, note },
     ctx = { m, i, j, q, levels, floor, rooms, active };
-  const tabs = ["Sala", "Paredes", "Cobertura", "Ficha", "Pavimento"];
-  const tabMarkup = tabs
-    .map((t, n) => btn(t, () => go(n), tab === n ? "active" : ""))
-    .join("");
-  if (!keep) $("tabs").innerHTML = tabMarkup;
+  const placeName = floor ? "P" + floor : "Térreo";
+  const labels = [
+    m.nome,
+    j === -1
+      ? "Paredes"
+      : o
+        ? o.tipo + " " + (j + 1)
+        : p.protecao || "Proteção",
+    "Cobertura",
+    "Ficha",
+    "Pavimento",
+    "Piso e orientação",
+  ];
+  const sub =
+    tab === 0
+      ? placeName + " · " + num(q.piso_m2) + " m²"
+      : tab === 4
+        ? placeName +
+          " · " +
+          rooms.length +
+          (rooms.length === 1 ? " ambiente" : " ambientes")
+        : m.nome + " · " + (tab === 1 && j !== -1 ? names(m)[i] : placeName);
+  uiShell.heading(
+    labels[tab],
+    sub + (tab === 1 && o ? " · " + num(o.largura * o.altura) + " m²" : ""),
+    tab,
+  );
   $("info").innerHTML =
-    num(q.piso_m2) +
-    " m² &nbsp;·&nbsp; " +
-    num(q.volume_m3) +
-    " m³<small>" +
-    [m.largura, m.profundidade, m.altura].map(num).join(" × ") +
-    " m</small>";
-  $("cut").textContent = cut ? "Ver topo" : "Sem teto";
-  $("cut").style.display = m.topo === roofs[0] ? "none" : "";
+    num(q.piso_m2) + " m² &nbsp;·&nbsp; " + num(q.volume_m3) + " m³";
   $("undo").disabled = !history.canUndo;
   $("redo").disabled = !history.canRedo;
   if (tab === 0) {
-    const below = surface(levels, floor, active, false);
     const profile = kindOf(m);
     const { u, missing, fallback } = resolveUse(m, clima || climate);
     s =
@@ -476,7 +533,9 @@ function render(keep = false) {
             "</option>",
         )
         .join("") +
-      '</select></label><button id="new">＋ Novo projeto</button></div>' +
+      "</select></label>" +
+      btn(icon("survey", 19) + "Vistoria rápida", showSurvey, "", "quick") +
+      "</div>" +
       row(
         field("Largura (m)", "largura", m.largura, 1, 60) +
           field("Profund. (m)", "profundidade", m.profundidade, 1, 60) +
@@ -498,21 +557,26 @@ function render(keep = false) {
           "A faixa frontal ocupa toda a largura. As alas se estendem até os fundos. Mantenha 30 cm livres em cada trecho.",
         );
     s +=
-      '<div class="row entry">' +
-      btn("Vistoria rápida", showSurvey, "", "quick") +
-      btn("Uso e zona", showUsage, "", "usage") +
+      '<div class="shortcuts">' +
+      btn(icon("wall", 24) + "Paredes", () => go(1)) +
+      btn(icon("roof", 24) + "Cobertura", () => go(2)) +
+      btn(icon("base", 24) + "Piso e norte", () => go(5)) +
+      btn(icon("users", 24) + "Uso e zona", showUsage, "", "usage") +
       "</div>" +
       '<p class="helper">' +
       (missing.length
         ? "Preencha os dados específicos em Uso e zona."
-        : (fallback.length ? "Com padrões" : "Informado") +
+        : (fallback.length ? "Padrões" : "Informado") +
           " · " +
           u.pessoas +
           " pess. · " +
           num(u.luz + u.equip) +
-          " W de luz e equipamentos") +
-      "</p>" +
-      '<details id="baseOptions"><summary>Piso, orientação e nome</summary>' +
+          " W (luz + equip.)") +
+      "</p>";
+  } else if (tab === 5) {
+    const below = surface(levels, floor, active, false);
+    s =
+      '<label>Nome do ambiente<input type="text" maxlength="120" id="label"></label>' +
       row(
         field("Azimute geral (°)", "azimute", m.azimute, 0, 359.99) +
           (below.rest
@@ -552,12 +616,10 @@ function render(keep = false) {
               ),
             )
           : "");
-    s +=
-      '<label>Nome do ambiente<input type="text" maxlength="120" id="label"></label></details><p class="helper">Toque em uma parede no 3D para inserir uma janela, porta ou vão livre.</p>';
   } else if (tab === 4) {
     s = floorPanel(
       { btn, row, note },
-      { rooms, floor, active, levels, map, mode, marked },
+      { rooms, floor, active, levels, map, mode, marked, floorPart },
       {
         load,
         setView,
@@ -572,15 +634,19 @@ function render(keep = false) {
       },
     );
   } else if (tab === 1) {
-    s = wallPanel(ui, ctx, {
-      edit,
-      go,
-      add,
-      insert,
-      facade: view.facade,
-      clipboard,
-      say,
-    });
+    s = wallPanel(
+      ui,
+      { ...ctx, wallPart },
+      {
+        edit,
+        go,
+        add,
+        insert,
+        facade: view.facade,
+        clipboard,
+        say,
+      },
+    );
   } else if (tab === 2) {
     s = roofPanel(
       ui,
@@ -592,7 +658,7 @@ function render(keep = false) {
             "Trocar a cobertura e retirar a composição térmica anterior? Você pode desfazer esta alteração.",
           )
         )
-          return;
+          return render(true);
         cut = false;
         edit(
           (r) => {
@@ -618,18 +684,15 @@ function render(keep = false) {
         /Confirmar .*m²/.test(t.text),
     ),
   ).length;
-  $("review").textContent = urgent ? "Revisão · " + urgent : "Revisão";
+  $("critical").hidden = !urgent;
+  $("critical").textContent = urgent || "";
   $("estimate").disabled = !rooms.length;
   $("estimate").title = rooms.length
     ? "Estimar apenas " + m.nome
     : "Adicione um ambiente";
-  $("estimate").lastChild.textContent =
-    tab === 4 && rooms.length ? "Estimar nº " + (active + 1) : "Estimar carga";
-  if (keep && $("baseOptions")?.open)
-    s = s.replace(
-      '<details id="baseOptions">',
-      '<details id="baseOptions" open>',
-    );
+  $("estimateLabel").textContent =
+    tab === 4 && rooms.length ? "Est. nº " + (active + 1) : "Estimar";
+  $("home").disabled = !rooms.length;
   const upper =
     tab === 2 || tab === 3 ? surface(levels, floor, active, true) : null;
   if (upper?.total)
@@ -640,19 +703,45 @@ function render(keep = false) {
       s;
   if (tab === 3 || tab === 2) s += verticalInfo(levels, floor, active);
   updatePanel(P, s, keep);
+  bindSections(P, (n) => {
+    if (tab === 1) wallPart = n;
+    else if (tab === 4) floorPart = n;
+  });
+  if ($("roomFilter"))
+    $("roomFilter").oninput = (e) => {
+      const term = fold(e.target.value.trim());
+      let count = 0;
+      P.querySelectorAll("[data-listroom]").forEach((el) => {
+        el.hidden = !fold(
+          el.querySelector("button").firstChild.textContent,
+        ).includes(term);
+        if (!el.hidden) count++;
+      });
+      $("noRoom").hidden = count > 0;
+    };
+  if ($("faceChoice"))
+    $("faceChoice").onchange = (e) => go(1, +e.target.value, -1, true);
+  if ($("floorChoice"))
+    $("floorChoice").onchange = (e) => load(+e.target.value);
+
   if ($("vertical"))
     $("vertical").onclick = () => verticalTools(state(), commit);
+  function updateMarked() {
+    if ($("markCount"))
+      $("markCount").textContent = marked.size
+        ? marked.size + " marcados para copiar."
+        : "Marque salas em Ambientes para copiar parte deste andar.";
+  }
+  updateMarked();
   P.querySelectorAll("[data-room]").forEach(
     (el) =>
-      (el.onchange = () =>
+      (el.onchange = () => {
         el.checked
           ? marked.add(+el.dataset.room)
-          : marked.delete(+el.dataset.room)),
+          : marked.delete(+el.dataset.room);
+        updateMarked();
+      }),
   );
-  const current = P.querySelector(".floors .on");
-  if (current)
-    current.parentElement.scrollLeft =
-      current.offsetLeft - current.parentElement.offsetLeft - 75;
   $("stage").classList.toggle("mapping", tab === 4 && map);
 
   let identity = document.createElement("small");
@@ -668,7 +757,7 @@ function render(keep = false) {
         true,
       );
     $("profile").value = kindOf(m);
-    $("new").onclick = () => $("selectRoom").showModal();
+  } else if (tab === 5) {
     $("label").value = m.nome;
     $("label").onchange = (e) =>
       edit((m) => (m.nome = e.target.value.trim() || "Sala"), j, true);
@@ -676,6 +765,9 @@ function render(keep = false) {
   document
     .querySelectorAll("[data-a]")
     .forEach((b) => (b.onclick = actions[b.dataset.a]));
+  P.querySelectorAll("[data-choice]").forEach(
+    (el) => (el.onchange = () => actions[el.dataset.choice](el.value)),
+  );
   P.querySelectorAll("[data-f]").forEach(
     (b) =>
       (b.onchange = () => {
@@ -711,7 +803,6 @@ function render(keep = false) {
       " m² / " +
       num(levels.flat().reduce((s, r) => s + area(r), 0)) +
       " m²";
-    $("cut").style.display = "none";
   } else view.build(m, tab === 1 ? i : -1, j, cut);
 }
 function showSurvey() {
@@ -727,6 +818,7 @@ $("review").onclick = () => {
   review(state(), {
     commit,
     locate: (k, n) => {
+      uiShell.reveal();
       load(k, n);
       go(3);
     },
@@ -763,19 +855,52 @@ $("estimate").onclick = () => {
   });
 };
 $("spin").onclick = () => spin(!moving);
-$("front").onclick = () => {
-  spin(false);
-  view.focus(0);
+$("home").onclick = () => {
+  uiShell.reveal();
+  go(0);
 };
-$("top").onclick = () => {
-  spin(false);
-  cut = true;
-  render(true);
-  view.focus(0, true);
+$("floors").onclick = () => {
+  uiShell.reveal();
+  floorPart = 0;
+  go(4);
 };
-$("cut").onclick = () => {
-  cut = !cut;
-  render(true);
+$("record").onclick = () => {
+  uiShell.reveal();
+  go(3);
+};
+$("camera").onclick = () => {
+  const items = [
+    [
+      "Vista frontal",
+      "wall",
+      () => {
+        spin(false);
+        view.focus(0);
+      },
+    ],
+    [
+      "Planta",
+      "base",
+      () => {
+        spin(false);
+        cut = true;
+        render(true);
+        view.focus(0, true);
+      },
+    ],
+    ["Aproximar", "add", () => view.zoom(1.2)],
+    ["Afastar", "minus", () => view.zoom(1 / 1.2)],
+  ];
+  if (tab !== 4 && m.topo !== roofs[0])
+    items.splice(2, 0, [
+      cut ? "Ver topo" : "Sem teto",
+      "roof",
+      () => {
+        cut = !cut;
+        render(true);
+      },
+    ]);
+  chooser("Câmera", items);
 };
 $("plus").onclick = () => view.zoom(1.2);
 $("minus").onclick = () => view.zoom(1 / 1.2);
@@ -816,7 +941,179 @@ $("save").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 20000);
   say("Use Abrir para retomar o arquivo JSON.");
 };
-$("open").onclick = () => $("local").click();
+function projectItems() {
+  return [
+    [
+      "Novo projeto",
+      "add",
+      () => {
+        spin(false);
+        $("selectRoom").showModal();
+      },
+      "Projeto",
+      "criar quarto residência sala de aula escritório",
+    ],
+    [
+      "Abrir",
+      "open",
+      () => $("local").click(),
+      "Projeto",
+      "importar arquivo JSON",
+    ],
+    [
+      "Salvar",
+      "save",
+      () => $("save").click(),
+      "Projeto",
+      "baixar exportar JSON",
+    ],
+    [
+      "Exemplo 3 pisos",
+      "stack",
+      () => {
+        uiShell.reveal();
+        floorPart = 0;
+        demo();
+      },
+      "Projeto",
+      "modelo edifício",
+    ],
+  ];
+}
+$("fileMenu").onclick = () => chooser("Vão 6.2", projectItems());
+function find() {
+  spin(false);
+  const at =
+    (t, part = 0) =>
+    () => {
+      uiShell.reveal();
+      go(t);
+      P.querySelector('[data-part="' + part + '"]')?.click();
+    };
+  const tools = [
+    [
+      "Revisão e ações em lote",
+      "check",
+      () => $("review").click(),
+      "Projeto",
+      "pendências copiar perfil numerar",
+    ],
+    [
+      "Pavimento",
+      "stack",
+      at(4),
+      "Projeto",
+      "planta prédio corredor adicionar duplicar sala",
+    ],
+    [
+      "Empilhar pavimentos",
+      "stack",
+      at(4, 1),
+      "Projeto",
+      "andares só marcados duplicar piso vazio",
+    ],
+    [
+      "EnergyPlus",
+      "calc",
+      showEnergy,
+      "Projeto",
+      "simular epjson CSV clima exportar",
+    ],
+  ];
+  if (rooms.length)
+    tools.unshift(
+      [
+        "Vistoria rápida",
+        "survey",
+        showSurvey,
+        "Ambiente",
+        "levantamento fonte protegido medidas",
+      ],
+      [
+        "Estimar carga",
+        "calc",
+        () => $("estimate").click(),
+        "Ambiente",
+        "climatização cálculo btu potência ganho temperatura",
+      ],
+      [
+        "Uso e zona",
+        "users",
+        showUsage,
+        "Ambiente",
+        "horário perfil pessoas iluminação ar externo ventilação exaustão equipamentos ocupação",
+      ],
+      [
+        "Dimensões",
+        "cube",
+        at(0),
+        "Ambiente",
+        "largura profundidade altura pé-direito",
+      ],
+      [
+        "Piso, orientação e nome",
+        "base",
+        at(5),
+        "Ambiente",
+        "azimute norte renomear material solo",
+      ],
+      [
+        "Paredes e aberturas",
+        "wall",
+        at(1),
+        "Ambiente",
+        "porta janela vão livre grelha cobogó telhadinho adicionar",
+      ],
+      [
+        "Elementos da parede",
+        "glass",
+        at(1, 1),
+        "Ambiente",
+        "editar aberturas excluir",
+      ],
+      [
+        "Parede · detalhes e proteções",
+        "sun",
+        at(1, 2),
+        "Ambiente",
+        "térmica copiar colar brise marquise composição fachada materiais sombreamento",
+      ],
+      [
+        "Cobertura e laje",
+        "roof",
+        at(2),
+        "Ambiente",
+        "telha telhado pvc forro teto pavimento acima",
+      ],
+      ["Ficha", "file", at(3), "Ambiente", "áreas volume relatório"],
+    );
+  const list = levels.flatMap((rs, k) =>
+    rs.map((r, n) => [
+      r.nome,
+      "cube",
+      () => {
+        uiShell.reveal();
+        load(k, n);
+        go(0);
+      },
+      "Ir para ambiente",
+      kindOf(r) + " " + (r.uso?.zona || ""),
+      "P" + k + " · nº " + (n + 1) + " · " + num(area(r)) + " m²",
+    ]),
+  );
+  chooser("Buscar", [...tools, ...projectItems(), ...list], true);
+}
+$("search").onclick = find;
+window.addEventListener("keydown", (e) => {
+  if (
+    (e.metaKey || e.ctrlKey) &&
+    e.key.toLowerCase() === "k" &&
+    !document.querySelector("dialog[open]")
+  ) {
+    e.preventDefault();
+    find();
+  }
+});
 $("local").onchange = async (e) => {
   try {
     let file = e.target.files[0];
@@ -828,6 +1125,8 @@ $("local").onchange = async (e) => {
     clima = next.clima;
     map = cut = false;
     mode = 0;
+    uiShell.set(1);
+    floorPart = 0;
     load(next.floor, next.active);
     if (levels.length === 1 && rooms.length === 1) go(0);
     say("Projeto aberto");
@@ -866,6 +1165,7 @@ for (let [nome, w, d, h] of [
     map = cut = false;
     mode = 0;
     $("selectRoom").close();
+    uiShell.set(1);
     go(0, 0, -1, true);
   };
   $("presets").append(b);

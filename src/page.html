@@ -1,6 +1,44 @@
-<!doctype html><html lang="pt-BR"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Vão 6.1 • Construtor de ambientes</title>
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Vão 6.2 • Construtor de ambientes</title>
 <style>/*STYLE*/</style>
-<header><svg width="30" height="32" viewBox="0 0 32 32"><path fill="#067265" d="M1 8 16 0l15 8v16l-15 8V16L1 8M1 11l12 6.5V30L1 24Z"/><path fill="#ffb664" d="M20 20l7-4v8l-7 4Z"/></svg><b>vão</b><small>6.1 · Construtor de ambientes</small><button id="undo" class="right" title="Desfazer" aria-label="Desfazer">↶ <span>Desfazer</span></button><button id="redo" title="Refazer" aria-label="Refazer">↷</button><button id="open">Abrir</button><button id="save" class="main">Salvar</button><input type=file id="local" accept=".json" hidden style="display:none"></header>
-<main><section id="stage"><div id="info"></div><div id="zoom"><button id="plus" aria-label="Aproximar">+</button><button id="minus" aria-label="Afastar">−</button></div><div class="bar"><button id="spin"></button><button id="front">Vista frontal</button><button id="top">Planta</button><button id="cut">Sem teto</button></div><div id="toast" role="status"></div></section>
-<aside><nav id="tabs" aria-label="Edição"></nav><div id="panel"></div>
-<div class="dock"><button id="review">Revisão</button><button class="main" id="estimate"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M7 7h10M8 12h2m4 0h2M8 17h2m4 0h2"/></svg>Estimar carga</button></div></aside></main><dialog id="selectRoom"><h2>Novo projeto</h2><p>Escolha um volume vazio. As medidas são exemplos editáveis em metros. Salve o projeto atual antes de trocar se quiser manter o arquivo.</p><div id="presets"></div><div class="row"><button id="cancel">Cancelar</button></div></dialog><script>/*CODE*/</script></html>
+<header>
+  <button id="fileMenu" aria-label="Projeto" title="Novo projeto, abrir e salvar">
+    <svg aria-hidden="true" width="29" height="32" viewBox="0 0 32 32"><path fill="#067265" d="M1 8 16 0l15 8v16l-15 8V16L1 8M1 11l12 6.5V30L1 24Z"/><path fill="#ffb664" d="M20 20l7-4v8l-7 4Z"/></svg><b>vão</b><span data-icon="down"></span>
+  </button>
+  <button id="search" class="right" title="Buscar comandos e ambientes (Ctrl + K)" aria-label="Buscar comandos e ambientes"><span data-icon="search"></span><span>Buscar</span></button>
+  <button id="undo" title="Desfazer" aria-label="Desfazer" data-icon="undo"></button>
+  <button id="redo" title="Refazer" aria-label="Refazer" data-icon="redo"></button>
+  <button id="save" class="main" title="Salvar projeto em JSON" aria-label="Salvar"><span data-icon="save"></span><span>Salvar</span></button>
+  <input type="file" id="local" accept=".json" hidden style="display:none">
+</header>
+<main>
+  <section id="stage" aria-label="Modelo">
+    <div id="info"></div>
+    <div id="zoom"><button id="plus" aria-label="Aproximar">+</button><button id="minus" aria-label="Afastar">−</button></div>
+    <div class="bar"><button id="spin"></button><button id="camera" aria-label="Câmera" title="Controles de câmera" data-icon="camera"></button></div>
+    <div id="toast" role="status"></div>
+  </section>
+  <aside>
+    <div id="grip"><span></span></div>
+    <div id="context">
+      <button id="upLevel" title="Voltar" aria-label="Voltar" data-icon="left"></button>
+      <div id="heading"></div>
+      <button id="record" aria-label="Ficha"><span data-icon="file"></span>Ficha</button>
+      <button id="sizeDown" aria-label="Recolher painel" data-icon="down"></button>
+      <button id="sizeUp" aria-label="Expandir painel" data-icon="up"></button>
+    </div>
+    <div id="panel"></div>
+    <div class="dock">
+      <button id="home" aria-label="Sala"><span data-icon="cube"></span>Sala</button>
+      <button id="floors" aria-label="Pavimento"><span data-icon="stack"></span>Pavimento</button>
+      <button id="review"><span data-icon="check"></span>Revisão<span id="critical" hidden></span></button>
+      <button class="main" id="estimate" aria-label="Estimar carga"><span data-icon="calc"></span><span id="estimateLabel">Estimar</span></button>
+    </div>
+  </aside>
+</main>
+<dialog id="selectRoom"><h2>Novo projeto</h2><p>As medidas são exemplos editáveis em metros. Salve o projeto atual antes de trocar se quiser manter o arquivo.</p><div id="presets"></div><div class="row"><button id="cancel">Cancelar</button></div></dialog>
+<script>/*CODE*/</script>
+</html>

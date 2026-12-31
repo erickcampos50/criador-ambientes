@@ -1,6 +1,12 @@
 import { wallExamples, wallData } from "../domain/constructions.js";
 import { mountCatalog } from "./catalog.js";
-import { start, result, origins, validThermal } from "../domain/thermal.js";
+import {
+  layer,
+  start,
+  result,
+  origins,
+  validThermal,
+} from "../domain/thermal.js";
 const $ = (id) => document.getElementById(id),
   esc = (v) =>
     String(v ?? "")
@@ -35,6 +41,28 @@ export function thermal(tipo, A, prior, save) {
   let d = structuredClone(prior || start(tipo)),
     form = $("tf");
   $("cancelT").onclick = () => dlg.close();
+  const expanded = new WeakSet();
+  const caption = (l, n) => {
+    const value = l.modo === "Maciça" ? l.mm : l.R;
+    const measure = !Number.isFinite(value)
+      ? "conferir"
+      : l.modo === "Maciça"
+        ? fmt(value) + " mm"
+        : "R " + fmt(value) + " m²·K/W";
+    return n + 1 + " · " + (l.nome || "Material") + " · " + measure;
+  };
+  form.addEventListener(
+    "invalid",
+    (e) => {
+      for (
+        let parent = e.target.parentElement;
+        parent !== form;
+        parent = parent.parentElement
+      )
+        if (parent.tagName === "DETAILS") parent.open = true;
+    },
+    true,
+  );
   function update() {
     if (!form.checkValidity()) {
       $("resT").textContent = "Confira os campos indicados.";
@@ -136,9 +164,13 @@ export function thermal(tipo, A, prior, save) {
       d.camadas.forEach((l, n) => {
         const L = (...args) => f(l, ...args);
         s +=
-          '<div class="hint"><b>Camada ' +
-          (n + 1) +
-          '</b><div data-library="' +
+          '<details class="hint layer" data-layer="' +
+          n +
+          '" ' +
+          (expanded.has(l) || d.camadas.length === 1 ? "open" : "") +
+          "><summary>" +
+          esc(caption(l, n)) +
+          '</summary><div data-library="' +
           n +
           '"></div>' +
           row(
@@ -181,10 +213,16 @@ export function thermal(tipo, A, prior, save) {
                 ? act("Retirar", () => d.camadas.splice(n, 1))
                 : ""),
           ) +
-          "</div>";
+          "</details>";
       });
       s +=
-        row(act("+ Camada", () => d.camadas.push(layer()))) +
+        row(
+          act("+ Camada", () => {
+            const l = layer();
+            d.camadas.push(l);
+            expanded.add(l);
+          }),
+        ) +
         "<h3>Resistências superficiais (m²·K/W)</h3>" +
         row(F("Rse", "Externa") + F("Rsi", "Interna")) +
         "<p>Incluídas no U de referência. Ajuste conforme exposição. Não representam coeficientes dinâmicos de convecção.</p>";
@@ -217,12 +255,17 @@ export function thermal(tipo, A, prior, save) {
     );
     form.querySelectorAll("[data-library]").forEach((el) => {
       const index = +el.dataset.library;
+      const group = el.parentElement;
+      const material = d.camadas[index];
+      group.ontoggle = () =>
+        group.open ? expanded.add(material) : expanded.delete(material);
       mountCatalog(
         el,
         "Material",
         tipo,
         () => d.camadas[index],
         (v) => {
+          expanded.add(v);
           d.camadas[index] = v;
           draw();
         },
@@ -232,6 +275,12 @@ export function thermal(tipo, A, prior, save) {
       let [obj, k] = fields[el.dataset.id];
       el.oninput = () => {
         obj[k] = el.type === "number" ? el.valueAsNumber : el.value;
+        const group = el.closest("[data-layer]");
+        if (group)
+          group.firstElementChild.textContent = caption(
+            obj,
+            +group.dataset.layer,
+          );
         update();
       };
       if (el.tagName === "SELECT")

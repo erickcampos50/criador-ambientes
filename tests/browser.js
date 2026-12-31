@@ -29,6 +29,13 @@ try {
   t.on("dialog", (d) => d.accept());
   const click = (name) =>
     t.getByRole("button", { name, exact: true }).first().tap();
+  const face = async (name) => {
+    const choice = t.locator("#faceChoice");
+    const labels = await choice.locator("option").allTextContents();
+    await choice.selectOption({
+      label: labels.find((v) => v.startsWith(name + " ·")),
+    });
+  };
   const info = () => t.locator("#info").innerText();
   const panel = () => t.locator("#panel").innerText();
   const open = async (obj) => {
@@ -60,20 +67,22 @@ try {
   );
   await dims.nth(1).fill("4.2");
   await click("Paredes");
-  await click("Frente");
+  await face("Frente");
   assert.match(await info(), /23,1 m²/);
   await click("+ Janela");
   await click("Propriedades térmicas ↗");
   await t.getByLabel("Fator solar SHGC").fill("0.44");
   await click("Aplicar");
+  await click("Concluir");
   await click("+ Porta");
   await click("Propriedades térmicas ↗");
   await t.getByLabel("Espessura (mm)").fill("45");
   assert.match(await t.locator("#resT").innerText(), /2,1277/);
   await click("Aplicar");
   await click("Concluir");
+  await click("Detalhes");
   await click("Copiar vãos");
-  await click("Fundos");
+  await face("Fundos");
   await click("Colar vãos");
   await click("Brise");
   await click("Ficha");
@@ -88,6 +97,7 @@ try {
     .first()
     .tap();
   assert.equal(await t.locator("#check0").isChecked(), true);
+  await click("Andares");
   await click("Só marcados");
   let data = await snapshot();
   assert.deepEqual(
@@ -99,10 +109,14 @@ try {
   assert.equal((await snapshot()).levels.length, 1);
   await click("Refazer");
   assert.equal((await snapshot()).levels.length, 2);
+  await click("Andares");
   await click("Vazio");
   await click("+ Sala");
+  await click("Andares");
   await click("Duplicar piso");
+  await click("Andares");
   await click("Transp.");
+  await click("Projeto");
   await click("Exemplo 3 pisos");
   assert.match(await info(), /315 m²/);
   await click("Mover na planta");
@@ -130,10 +144,12 @@ try {
   await open(invalid);
   await t.getByText(/Arquivo inválido/).waitFor();
   assert.deepEqual((await snapshot()).levels, data.levels);
+  await click("Projeto");
   await click("Exemplo 3 pisos");
   await t.setViewportSize({ width: 1366, height: 768 });
   await t.waitForTimeout(800);
   await screen("desktop");
+  await click("Andares");
   await click("Isolar");
   await click("Mover na planta");
   await screen("wide");
@@ -156,19 +172,22 @@ try {
   await t.getByLabel("Ala esq. (m)").blur();
   assert.match(await info(), /28,5 m²/);
   await screen("U");
-  await t.locator("#baseOptions summary").tap();
+  await click("Piso e norte");
   await click("Piso · propriedades térmicas ↗");
   await t.locator("#composition summary").tap();
   await t.locator("#composition input").fill("Laje teste");
   await click("Salvar composição");
+  await t.locator('[data-layer="0"] > summary').tap();
   await t.locator('[data-library="0"] summary').tap();
   await t.locator('[data-library="0"] input').fill("Concreto teste");
   await click("Salvar material");
   await click("Aplicar");
+  await click("Sala");
   await click("Cobertura");
   await click("Cobertura · propriedades térmicas ↗");
   await t.locator("#composition summary").tap();
   await t.locator("#composition button").first().tap();
+  await t.locator('[data-layer="1"] > summary').tap();
   await t.locator('[data-library="1"] summary').tap();
   await t.locator('[data-library="1"] button').first().tap();
   await click("Aplicar");
@@ -180,9 +199,10 @@ try {
   assert.deepEqual((await snapshot()).levels[0][1], u);
   await click("Editar nº 2");
   await click("Paredes");
-  await click("Esquerda");
+  await face("Esquerda");
   await click("+ Porta");
   await click("Concluir");
+  await click("Detalhes");
   await click("Propriedades térmicas ↗");
   await click("Aplicar");
   await click("Pavimento");
@@ -194,8 +214,10 @@ try {
     .first()
     .tap();
   await click("Editar nº 1");
+  await click("Sala");
   await click("Paredes");
-  await click("Direita");
+  await face("Direita");
+  await t.locator('[data-part="1"]').tap();
   await t.getByText(/Porta 1 · vinculada/).tap();
   await t.getByLabel("Largura (m)").fill("0.8");
   await t.getByLabel("Largura (m)").blur();
@@ -215,7 +237,8 @@ try {
     .tap();
   await click("Editar nº 2");
   await click("Paredes");
-  await click("Recuo");
+  await face("Recuo");
+  await click("Detalhes");
   await click("Encaixar sala no recuo");
   const packed = await snapshot();
   assert.equal(packed.levels[0][2].largura, 2.5);
@@ -227,18 +250,20 @@ try {
   await click("Ficha");
   await screen("ficha");
   await click("Pavimento");
+  await click("Andares");
   await click("Duplicar piso");
   assert.equal((await snapshot()).resumo[1].area, 56);
   await t.evaluate(() => localStorage.clear());
   await t.reload();
   await click("Paredes");
-  await click("Frente");
+  await face("Frente");
   await screen("parede51");
   await click("+ Vão livre");
   assert.doesNotMatch(await panel(), /Propriedades térmicas/);
   await screen("livre51");
   await click("Abrir toda a face");
   await click("Concluir");
+  await click("Detalhes");
   await click("Adicionar sala nesta parede");
   await t
     .locator("#panel button")
@@ -247,8 +272,9 @@ try {
     .tap();
   await click("Editar nº 1");
   await click("Paredes");
-  await click("Frente");
+  await face("Frente");
   assert.match(await panel(), /Vão não sincronizado/);
+  await t.locator('[data-part="1"]').tap();
   await t.getByText(/Vão livre 1/).tap();
   const fillField = async (label, value) => {
     const field = t.getByLabel(label, { exact: true });
@@ -263,21 +289,37 @@ try {
   let saved = await snapshot();
   assert.equal(saved.resumo[0].areaLivre_m2, 11.2);
   assert.equal(saved.levels[0][1].paredes[2].aberturas[0].tipo, "Vão livre");
+  await click("Sala");
   await click("Paredes");
-  await click("Direita");
+  await face("Direita");
+  await click("Detalhes");
   await click("Propriedades térmicas ↗");
+  await click("+ Camada");
+  const added = t.locator("[data-layer]").last();
+  assert.ok(await added.evaluate((el) => el.open));
+  await added.getByLabel("Espessura (mm)").fill("75");
+  assert.match(await added.locator(":scope > summary").innerText(), /75 mm/);
+  await added.getByRole("button", { name: "Retirar" }).tap();
   await t.getByText("Modelos de parede").tap();
   await click("Drywall com lã mineral");
   await click("Aplicar");
+  await click("Inserir");
   await click("+ Grelha");
   await fillField("Área livre (%)", "40");
   await click("Concluir");
   await click("+ Cobogó");
   await click("Concluir");
+  await click("Sala");
   await click("Cobertura");
-  await click("Telhado");
-  await click("Cerâmica");
-  await click("Forro de gesso");
+  await t
+    .getByRole("combobox", { name: "Acima do ambiente", exact: true })
+    .selectOption("Telhado");
+  await t
+    .getByRole("combobox", { name: "Telha", exact: true })
+    .selectOption("Cerâmica");
+  await t
+    .getByRole("combobox", { name: "Fechamento", exact: true })
+    .selectOption("Forro de gesso");
   await screen("cobertura51");
   await click("Cobertura · propriedades térmicas ↗");
   await click("Aplicar");
@@ -288,7 +330,9 @@ try {
   assert.equal(ref.paredes[1].termica.camadas[1].nome, "Lã mineral");
   assert.equal(ref.paredes[1].aberturas[0].livrePct, 40);
   assert.equal(ref.paredes[1].aberturas[1].tipo, "Cobogó");
-  await click("Sem forro");
+  await t
+    .getByRole("combobox", { name: "Fechamento", exact: true })
+    .selectOption("Sem forro");
   assert.equal((await snapshot()).levels[0][0].tetoTermico, undefined);
   await click("Desfazer");
   await t.reload();

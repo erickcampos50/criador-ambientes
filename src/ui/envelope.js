@@ -1,3 +1,4 @@
+import { sections, icon } from "./workspace.js";
 import { surface } from "../domain/review.js";
 import { esc } from "./survey.js";
 import { separateHeight } from "../domain/openings.js";
@@ -80,7 +81,7 @@ function breakdown(ctx, f) {
   );
 }
 export function wallPanel(
-  { btn, field, row, options, title, note },
+  { btn, field, row, options, note },
   ctx,
   { edit, go, add, insert, facade, clipboard, say },
 ) {
@@ -107,27 +108,50 @@ export function wallPanel(
         .join(""),
       "cards openings",
     );
+  let header = "",
+    insertPanel = "",
+    list = "";
   if (j === -1) {
-    s =
-      row(
-        faces
-          .map((v, n) => btn(v, () => go(1, n, -1, true), n === i ? "on" : ""))
-          .join(""),
-        "faces sides",
+    const step = (delta) =>
+      go(1, (i + delta + faces.length) % faces.length, -1, true);
+    header =
+      '<div class="switcher">' +
+      btn(icon("left", 17) + '<span class="sr">Parede anterior</span>', () =>
+        step(-1),
       ) +
-      title(faces[i] + " · " + num(l) + " m") +
+      '<select id="faceChoice" aria-label="Escolher parede">' +
+      faces
+        .map(
+          (name, n) =>
+            '<option value="' +
+            n +
+            '" ' +
+            (n === i ? "selected" : "") +
+            ">" +
+            name +
+            " · " +
+            num(len(m, n)) +
+            " m</option>",
+        )
+        .join("") +
+      "</select>" +
+      btn(icon("right", 17) + '<span class="sr">Próxima parede</span>', () =>
+        step(1),
+      ) +
+      "</div>";
+    const conflict = p.trechos?.some((t) => t.conflito);
+    if (conflict)
+      header +=
+        '<p class="attention">Vão não sincronizado. Confira os elementos.</p>';
+    insertPanel =
+      cards() +
       note(
         num(f.opaca_m2) +
-          " m² de parede opaca &nbsp;·&nbsp; " +
+          " m² de parede opaca · " +
           num(f.vaos_m2) +
           " m² de vãos",
-      ) +
-      cards() +
-      options("Do outro lado", "contato", contact, p.contato);
-    s +=
-      "<h3>Elementos (" +
-      (p.aberturas.length + Number(!!p.avanco)) +
-      ")</h3>" +
+      );
+    s =
       p.aberturas
         .map((v, k) =>
           btn(
@@ -155,19 +179,12 @@ export function wallPanel(
           )
         : "");
     if (!p.avanco && !p.aberturas.length)
-      s += note("Parede livre. Escolha um elemento acima.");
+      s += note("Parede livre. Use Inserir para adicionar elementos.");
+    list = s;
+    s = options("Do outro lado", "contato", contact, p.contato);
   } else {
-    s = btn(
-      "‹ " + faces[i] + " · adicionar ou trocar elemento",
-      () => go(1),
-      "",
-      "back",
-    );
     if (o) {
       s +=
-        title(
-          o.tipo + " " + (j + 1) + " · " + num(o.altura * o.largura) + " m²",
-        ) +
         row(
           field("Largura (m)", "largura", o.largura, 0.2, 60) +
             field("Altura (m)", "altura", o.altura, 0.2, 8),
@@ -287,25 +304,19 @@ export function wallPanel(
           " m²</b><br>Comunicação permanente de ar. Sem cálculo de vazão ou de carga térmica.</div>";
     } else {
       s +=
-        title(
-          ["Brise", "Marquise"].includes(p.protecao)
-            ? p.protecao
-            : "Telhadinho",
-        ) +
         row(field("Projeção horizontal (m)", "avanco", p.avanco, 0.1, 4)) +
         note(
           "Abrange a parede inteira, junto ao topo. É independente da cobertura da sala.",
         );
     }
-    s +=
-      row(
-        btn(
-          "Excluir",
-          () =>
-            edit((_, p) => (o ? p.aberturas.splice(j, 1) : (p.avanco = 0)), -1),
-          "danger",
-        ) + btn("Concluir", () => go(1), "main"),
-      ) + cards();
+    s += row(
+      btn(
+        "Excluir",
+        () =>
+          edit((_, p) => (o ? p.aberturas.splice(j, 1) : (p.avanco = 0)), -1),
+        "danger",
+      ) + btn("Concluir", () => go(1), "main"),
+    );
   }
   if (j === -1) {
     s += side(i).details;
@@ -369,20 +380,29 @@ export function wallPanel(
           ? note(summary(o.termica, A))
           : ""
         : breakdown(ctx, i).map(note).join(""));
-    let pos = s.indexOf("<h2>"),
-      end = s.indexOf("</h2>", pos) + 5;
-    s = o ? s.slice(0, end) + link + s.slice(end) : s + link;
+    s = o ? s + link : link + s;
   }
 
+  if (j === -1)
+    return (
+      header +
+      sections(
+        [
+          ["Inserir", insertPanel],
+          ["Elementos · " + (p.aberturas.length + Number(!!p.avanco)), list],
+          ["Detalhes", s],
+        ],
+        ctx.wallPart,
+        "Parede",
+      )
+    );
   return s;
 }
-export function reportPanel({ btn, title, note }, ctx, go) {
+export function reportPanel({ btn, note }, ctx, go) {
   const { m, q, levels, floor } = ctx;
   const faces = names(m);
   const side = contactsFor(ctx);
-  let s = "";
-  s =
-    title("Ficha da sala") +
+  let s =
     note(
       "Piso " + num(q.piso_m2) + " m² · Volume " + num(q.volume_m3) + " m³",
     ) +
