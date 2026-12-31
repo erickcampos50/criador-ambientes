@@ -1,3 +1,4 @@
+import { profileNames, kindOf } from "../domain/defaults.js";
 import { sheet, group, select, input, esc, fmt, number } from "./survey.js";
 import {
   inspect,
@@ -96,7 +97,7 @@ export function verticalTools({ levels, floor: k, active: n }, commit) {
 }
 export function review(state, { commit, locate, energy }) {
   const { levels } = state;
-  const rows = inspect(levels),
+  const rows = inspect(levels, state.clima?.target),
     zones = zonesReport(levels);
   const kinds = [...new Set(rows.flatMap((a) => a.items.map((t) => t.kind)))];
   const body =
@@ -107,7 +108,7 @@ export function review(state, { commit, locate, energy }) {
     zones.length +
     (zones.length === 1 ? " zona" : " zonas") +
     '</b><button type="button" id="energy">EnergyPlus ↗</button></div>' +
-    "<details><summary>Zonas e totais de uso</summary>" +
+    "<details><summary>Totais informados por zona · sem padrões</summary>" +
     zones
       .map(
         (z) =>
@@ -152,6 +153,7 @@ export function review(state, { commit, locate, energy }) {
       input("prefix", "Prefixo opcional", ""),
       input("height", "Pé-direito (m)", "", 2.4, 8),
     ]) +
+    "<details><summary>Pisos e cobertura</summary>" +
     select("vertical", "Lajes com projeção", [
       "Manter",
       "Confirmar contatos",
@@ -162,7 +164,8 @@ export function review(state, { commit, locate, energy }) {
       select("piso", "Base", ["Manter", ...bases]),
       select("topo", "Cobertura", ["Manter", ...roofs]),
     ]) +
-    "<h3>Uso</h3>" +
+    "</details><details><summary>Uso e zonas</summary>" +
+    select("perfil", "Padrão para campos vazios", ["Manter", ...profileNames]) +
     select("copy", "Copiar o perfil sem mudar a zona", [
       "Manter",
       ...rows
@@ -171,7 +174,7 @@ export function review(state, { commit, locate, energy }) {
     ]) +
     input("zone", "Zona comum · vazio mantém a atual", "") +
     '<label class="tick"><input type="checkbox" name="individual">Separar em zonas individuais</label>' +
-    "<h3>Partes sem vizinho</h3>" +
+    "</details><details><summary>Fachadas e vidros</summary>" +
     group([
       select("orient", "Fachadas", ["Todas", "N", "L", "S", "O"]),
       select("contact", "Condição", ["Manter", ...contact]),
@@ -187,7 +190,7 @@ export function review(state, { commit, locate, energy }) {
       input("TV", "Transm. visível", "", 0, 1),
       input("fonte", "Fonte do vidro", ""),
     ]) +
-    '<label class="tick"><input name="keep" type="checkbox" checked>Preservar condições e materiais preenchidos</label></details>';
+    '</details><label class="tick"><input name="keep" type="checkbox" checked>Preservar condições e materiais preenchidos</label></details>';
   const marked = new Set();
   const dlg = sheet(
     "Revisão do projeto",
@@ -205,6 +208,7 @@ export function review(state, { commit, locate, energy }) {
       if (glass && ![v.U, v.SHGC, v.TV, v.fonte.trim()].every(Boolean))
         throw Error("Complete U, SHGC, transmissão visível e fonte.");
       const config = {
+        perfil: v.perfil === "Manter" ? "" : v.perfil,
         keep: !!v.keep,
         number: !!v.number,
         prefix: v.prefix.trim(),
@@ -298,7 +302,7 @@ export function review(state, { commit, locate, energy }) {
           items.some(
             (t) => v.kind === "Com pendências" || t.kind === v.kind,
           )) &&
-        (r.nome + " " + zone(r, k, n))
+        (r.nome + " " + kindOf(r) + " " + zone(r, k, n))
           .toLocaleLowerCase("pt-BR")
           .includes(query),
     );
@@ -324,6 +328,8 @@ export function review(state, { commit, locate, energy }) {
             " m² · " +
             fmt(r.altura) +
             " m · " +
+            esc(kindOf(r)) +
+            " · " +
             esc(zone(r, k, n)) +
             "</small>" +
             '<div class="compare">' +

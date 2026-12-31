@@ -1,3 +1,4 @@
+import { forCalculation } from "./defaults.js";
 import { area, edges, strips } from "./footprint.js";
 import { zone, surface, inspect } from "./review.js";
 import { start } from "./thermal.js";
@@ -29,10 +30,12 @@ const inside = (r, x, y) =>
   );
 const round = (v) => Math.round(v * 1e6) / 1e6;
 const attr = "zone_or_zonelist_or_space_or_spacelist_name";
-export function energyModel(levels, settings = {}) {
+export function energyModel(levels, settings = {}, legacy = false) {
   const c = { ...climate, ...settings };
   if (!levels.flat().length) throw Error("Projeto vazio.");
   if (!validClimate(c)) throw Error("Confira a data e os bulbos seco e úmido.");
+  const prepared = legacy ? { levels, report: [] } : forCalculation(levels, c);
+  levels = prepared.levels;
   const obj = {},
     warnings = new Set(),
     mapped = new Map(),
@@ -58,9 +61,32 @@ export function energyModel(levels, settings = {}) {
       warn(
         "Inclui composições de exemplo para superfícies sem dados ou ainda não verificadas.",
       );
-    if (row.items.some((a) => a.kind === "Uso"))
+    if (legacy && row.items.some((a) => a.kind === "Uso"))
       warn(
         "Uso incompleto. Campos vazios de potência, pessoas e vazão valem zero. Sem horário, operação contínua. Sem perfil, resfriamento ideal com meta geral.",
+      );
+  }
+  const { report } = prepared;
+  for (const a of report) {
+    if (a.missing.length)
+      throw Error(
+        a.room + " · informe " + a.missing.join(", ") + " em Uso e zona.",
+      );
+    if (a.fallback.length)
+      warn(
+        "As lacunas usam o perfil de cada ambiente. Confira ocupação, equipamentos e ar externo.",
+      );
+    if (a.walls.length || a.internal.length)
+      warn(
+        "Partes sem vizinho e sem condição definida seguem a hipótese de exposição de cada ambiente.",
+      );
+    if (a.roof)
+      warn(
+        "Cobertura indefinida usa fibrocimento e forro de PVC na parcela sem laje.",
+      );
+    if (a.floor)
+      warn(
+        "Base indefinida usa solo no térreo e exterior nos demais níveis, fora das lajes.",
       );
   }
   put("Version", "Version 1", { version_identifier: "25.1" });
@@ -173,7 +199,10 @@ export function energyModel(levels, settings = {}) {
           [attr]: space,
           number_of_people_schedule_name: sched,
           number_of_people: u.pessoas,
-          activity_level_schedule_name: "Activity",
+          activity_level_schedule_name:
+            !legacy && u.atividade !== c.activity
+              ? constant("Met" + u.atividade, u.atividade)
+              : "Activity",
         });
       if (u.luz)
         put("Lights", "Lights" + space, {
@@ -197,10 +226,14 @@ export function energyModel(levels, settings = {}) {
       data: [
         "Through: 12/31",
         "For: AllDays",
-        ...(begin ? [time(begin), 0] : []),
-        time(end),
-        1,
-        ...(end < 24 ? [time(24), 0] : []),
+        ...(begin > end
+          ? [time(end), 1, time(begin), 0, time(24), 1]
+          : [
+              ...(begin ? [time(begin), 0] : []),
+              time(end),
+              1,
+              ...(end < 24 ? [time(24), 0] : []),
+            ]),
       ].map((field) => ({ field })),
     });
     if (passive) {
@@ -600,7 +633,7 @@ export function energyModel(levels, settings = {}) {
   for (const def of Object.values(obj["ZoneHVAC:EquipmentList"]))
     def.equipment[0].zone_equipment_name =
       token + def.equipment[0].zone_equipment_name;
-  return { model: obj, warnings: [...warnings], zones, token };
+  return { model: obj, warnings: [...warnings], zones, token, report };
 }
 export const specs = {
   lat: ["Latitude (°)", -90, 90],
@@ -620,6 +653,7 @@ export const specs = {
 export function validClimate(c) {
   return (
     !!c &&
+    (c.customActivity === undefined || typeof c.customActivity === "boolean") &&
     Object.entries(specs).every(
       ([key, [, min, max]]) =>
         Number.isFinite(c[key]) && c[key] >= min && c[key] <= max,

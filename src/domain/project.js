@@ -1,4 +1,5 @@
-import { validClimate } from "./energy.js";
+import { forCalculation } from "./defaults.js";
+import { validClimate, climate } from "./energy.js";
 import { diagnosis, validMeta } from "./review.js";
 import { sync } from "./shared.js";
 import { valid } from "./room.js";
@@ -89,7 +90,56 @@ export function exportProject(state) {
     formato: "Vao/6",
     ...state,
     resumo: describe(state.levels),
-    ...diagnosis(state.levels),
+    hipoteses: {
+      versao: "6.1",
+      clima: state.clima || climate,
+      ambientes: forCalculation(
+        state.levels,
+        state.clima || climate,
+      ).report.map(
+        ({
+          room,
+          name,
+          k,
+          n,
+          fallback,
+          u,
+          missing,
+          walls,
+          internal,
+          floor,
+          roof,
+        }) => ({
+          ambiente: room,
+          pavimento: k,
+          indice: n,
+          perfil: name,
+          camposComPadrao: fallback,
+          faltantes: missing,
+          usoEfetivo: Object.fromEntries(
+            [
+              "estado",
+              "pessoas",
+              "luz",
+              "equip",
+              "ar",
+              "exaustao",
+              "reposicao",
+              "temperatura",
+              "umidade",
+              "inicio",
+              "fim",
+              "atividade",
+            ].map((key) => [key, u[key] ?? null]),
+          ),
+          facesExternasPresumidas: walls,
+          facesInternasPresumidas: internal,
+          pisoPresumido: floor,
+          coberturaPresumida: roof,
+        }),
+      ),
+    },
+    ...diagnosis(state.levels, state.clima?.target),
   };
 }
 export function historyStack(limit = 40) {

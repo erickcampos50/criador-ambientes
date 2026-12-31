@@ -20,6 +20,7 @@ import { energyModel, readCooling, climate } from "../src/domain/energy.js";
 const create = (nome, x = 0, y = 0, w = 8, d = 7) => ({
   ...room(w, d, 3.2),
   nome,
+  perfil: nome.startsWith("Corredor") ? "Corredor" : "Sala de aula",
   x,
   y,
   piso: "Solo",

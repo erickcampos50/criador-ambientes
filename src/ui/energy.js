@@ -7,23 +7,44 @@ import {
   validClimate,
 } from "../domain/energy.js";
 export function energyPanel(state, store) {
-  const body =
-    "<p>Estudo preliminar de resfriamento ideal por zona, em um dia de verão com céu claro. Os valores iniciais são fictícios. Revise o clima local e o uso dos ambientes.</p>" +
+  const controls = (keys) =>
     group(
-      Object.entries(specs).map(([key, [label, min, max]]) =>
-        input(
+      keys.map((key) => {
+        const [label, min, max] = specs[key];
+        return input(
           key,
           label,
           (state.clima || climate)[key],
           min,
           max,
           ["month", "day"].includes(key) ? 1 : "any",
-        ),
-      ),
-    ) +
-    '<button type="button" class="item" id="conditions">Guardar condições no projeto</button><p>Salve o JSON do projeto para reabrir estas condições.</p>' +
+        );
+      }),
+    );
+  const body =
+    "<p>Projeto inteiro · um dia de verão, céu claro. O clima inicial é ilustrativo. A simulação é executada no computador.</p>" +
+    controls(["dry", "wet", "target", "ground"]) +
+    "<details><summary>Local, data e condições avançadas</summary>" +
+    controls([
+      "lat",
+      "lon",
+      "utc",
+      "alt",
+      "day",
+      "month",
+      "range",
+      "wind",
+      "activity",
+    ]) +
+    '<label class="tick"><input type="checkbox" name="customActivity" ' +
+    (state.clima?.customActivity ||
+    (state.clima?.activity !== undefined && state.clima.activity !== 120)
+      ? "checked"
+      : "") +
+    ">Usar esta atividade em todos os ambientes</label></details>" +
+    '<button type="button" class="item" id="conditions">Guardar condições no projeto</button>' +
     '<div id="limitations"></div><label class="tick"><input type="checkbox" name="ack">Revisei as hipóteses para este ensaio</label>' +
-    '<details open><summary>Executar e ler o resultado</summary><p>Baixe o modelo e execute no computador com EnergyPlus 25.1. Na pasta do arquivo, use</p><code>energyplus -d saida vao.epJSON</code><p>Verifique o eplusout.err e abra o arquivo eplusout.csv da pasta de saída.</p><label>Resultados do EnergyPlus<input id="resultCSV" type="file" accept=".csv"></label><div id="peaks"></div></details>';
+    '<details id="csvSection"><summary>Executar e ler o resultado</summary><p>Baixe o modelo e execute no computador com EnergyPlus 25.1. Na pasta do arquivo, use</p><code>energyplus -d saida vao.epJSON</code><p>Verifique o eplusout.err e abra o arquivo eplusout.csv da pasta de saída.</p><label>Resultados do EnergyPlus<input id="resultCSV" type="file" accept=".csv"></label><div id="peaks"></div></details>';
   const dlg = sheet("EnergyPlus · 25.1", body, "Baixar epJSON", (v) => {
     const { run, c } = compute();
     if (!v.ack) throw Error("Confira as hipóteses e marque a confirmação.");
@@ -36,13 +57,14 @@ export function energyPanel(state, store) {
       }),
     );
     a.click();
+    dlg.querySelector("#csvSection").open = true;
     setTimeout(() => URL.revokeObjectURL(a.href), 15000);
     return false;
   });
   const form = dlg.querySelector("form"),
     message = dlg.querySelector("[role=alert]"),
     peaks = dlg.querySelector("#peaks");
-  function compute() {
+  function compute(legacy = false) {
     const data = new FormData(form),
       c = Object.fromEntries(
         Object.keys(specs).map((key) => [
@@ -50,9 +72,11 @@ export function energyPanel(state, store) {
           data.get(key) === "" ? null : +data.get(key),
         ]),
       );
+    if (data.has("customActivity")) c.customActivity = true;
+    else c.activity = climate.activity;
     if (!validClimate(c))
       throw Error("Confira a data, os bulbos e os demais campos de clima.");
-    const run = energyModel(state.levels, c);
+    const run = energyModel(state.levels, c, legacy);
     return { run, c };
   }
   function preview() {
@@ -66,13 +90,63 @@ export function energyPanel(state, store) {
         run.token +
         '</h3><div class="attention">Céu limpo, vento norte, teto plano, sem infiltração automática. Não dimensiona equipamento.<ul>' +
         run.warnings.map((s) => "<li>" + esc(s) + "</li>").join("") +
-        "</ul></div>";
+        "</ul></div>" +
+        "<details><summary>Valores usados por ambiente</summary>" +
+        run.report
+          .map(({ room, name, u, fallback, walls, internal }) => {
+            const tag = (key) =>
+              fmt(u[key]) + (fallback.includes(key) ? "*" : "");
+            return (
+              '<div class="summary">' +
+              esc(room) +
+              " · " +
+              esc(name) +
+              "<br>" +
+              tag("pessoas") +
+              " pessoas · " +
+              tag("luz") +
+              " W luz · " +
+              tag("equip") +
+              " W equip.<br>" +
+              tag("ar") +
+              " m³/h · " +
+              tag("temperatura") +
+              " °C · " +
+              tag("umidade") +
+              "% · " +
+              tag("inicio") +
+              "–" +
+              tag("fim") +
+              " h · " +
+              u.atividade +
+              " W/pessoa<br>" +
+              esc(u.estado) +
+              (walls.length + internal.length
+                ? "<br>Faces presumidas · " +
+                  walls.length +
+                  " externas, " +
+                  internal.length +
+                  " internas"
+                : "") +
+              "</div>"
+            );
+          })
+          .join("") +
+        "<p>* Padrão calculado. Os demais valores foram informados.</p></details>";
       message.textContent = "";
     } catch (e) {
       box.replaceChildren();
       message.textContent = e.message;
     }
   }
+  form.elements.activity.oninput = () => {
+    form.elements.customActivity.checked = true;
+  };
+  form.elements.customActivity.onchange = () => {
+    if (!form.elements.customActivity.checked)
+      form.elements.activity.value = 120;
+    preview();
+  };
   preview();
   dlg.querySelector("#conditions").onclick = () => {
     try {
@@ -92,8 +166,22 @@ export function energyPanel(state, store) {
       if (!file) return;
       if (file.size > 50000000) throw Error("CSV acima de 50 MB.");
       const csv = await file.text();
-      const values = readCooling(csv, compute().run);
+      let values,
+        old = false;
+      try {
+        values = readCooling(csv, compute().run);
+      } catch (error) {
+        try {
+          values = readCooling(csv, compute(true).run);
+          old = true;
+        } catch {
+          throw error;
+        }
+      }
       peaks.innerHTML =
+        (old
+          ? "<p>Resultado antigo do Vão 6.0, sem os novos padrões de uso.</p>"
+          : "") +
         "<h3>Potência total de resfriamento</h3>" +
         values
           .map(

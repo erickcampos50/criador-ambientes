@@ -1,3 +1,6 @@
+import { estimatePanel } from "./ui/estimate.js";
+import { climate } from "./domain/energy.js";
+import { kindOf, profileNames, resolveUse } from "./domain/defaults.js";
 import { survey, usePanel } from "./ui/survey.js";
 import { review, verticalTools, verticalInfo } from "./ui/review.js";
 import { changeReport, inspect, surface, batch, id } from "./domain/review.js";
@@ -171,6 +174,7 @@ function insert(f, type = "Sala") {
   if (!rooms.length) c.x = c.y = 0;
   const next = structuredClone(levels);
   if (type === "Cópia") {
+    c.perfil ??= kindOf(c);
     const base = c.nome.replace(/\s*\d+$/, "").trim() || "Sala";
     let counter = 1;
     while (levels.flat().some((r) => r.nome === c.nome))
@@ -207,6 +211,7 @@ function demo() {
       let r = {
         ...room(5, 5, 3),
         nome: "Sala " + (100 * k + n + 1),
+        perfil: "Sala de aula",
         x: n * 5,
         y: 0,
       };
@@ -457,13 +462,21 @@ function render(keep = false) {
   $("redo").disabled = !history.canRedo;
   if (tab === 0) {
     const below = surface(levels, floor, active, false);
+    const profile = kindOf(m);
+    const { u, missing, fallback } = resolveUse(m, clima || climate);
     s =
-      '<div class="row" style="margin-top:0;align-items:center">' +
-      title("Dimensões") +
-      '<button id="new">＋ Novo projeto</button></div>' +
-      note(
-        "Toque em uma parede para inserir portas, janelas e vãos livres. Arraste para girar a sala.",
-      ) +
+      '<div class="profileLine"><label>Uso do ambiente<select id="profile">' +
+      profileNames
+        .map(
+          (name) =>
+            "<option " +
+            (name === profile ? "selected" : "") +
+            ">" +
+            name +
+            "</option>",
+        )
+        .join("") +
+      '</select></label><button id="new">＋ Novo projeto</button></div>' +
       row(
         field("Largura (m)", "largura", m.largura, 1, 60) +
           field("Profund. (m)", "profundidade", m.profundidade, 1, 60) +
@@ -485,8 +498,21 @@ function render(keep = false) {
           "A faixa frontal ocupa toda a largura. As alas se estendem até os fundos. Mantenha 30 cm livres em cada trecho.",
         );
     s +=
-      row(btn("Editar parede da frente →", () => go(1, 0, -1, true), "main")) +
-      "<h3>Implantação</h3>" +
+      '<div class="row entry">' +
+      btn("Vistoria rápida", showSurvey, "", "quick") +
+      btn("Uso e zona", showUsage, "", "usage") +
+      "</div>" +
+      '<p class="helper">' +
+      (missing.length
+        ? "Preencha os dados específicos em Uso e zona."
+        : (fallback.length ? "Com padrões" : "Informado") +
+          " · " +
+          u.pessoas +
+          " pess. · " +
+          num(u.luz + u.equip) +
+          " W de luz e equipamentos") +
+      "</p>" +
+      '<details id="baseOptions"><summary>Piso, orientação e nome</summary>' +
       row(
         field("Azimute geral (°)", "azimute", m.azimute, 0, 359.99) +
           (below.rest
@@ -527,7 +553,7 @@ function render(keep = false) {
             )
           : "");
     s +=
-      '<label>Nome do ambiente<input type="text" maxlength="60" id="label"></label>';
+      '<label>Nome do ambiente<input type="text" maxlength="120" id="label"></label></details><p class="helper">Toque em uma parede no 3D para inserir uma janela, porta ou vão livre.</p>';
   } else if (tab === 4) {
     s = floorPanel(
       { btn, row, note },
@@ -583,10 +609,27 @@ function render(keep = false) {
   } else {
     s = reportPanel(ui, ctx, go);
   }
-  const issues = inspect(levels);
-  $("review").textContent =
-    "Revisão · " + issues.filter((a) => a.items.length).length;
-  $("quick").disabled = $("usage").disabled = !rooms.length;
+  const issues = inspect(levels, clima?.target);
+  const urgent = issues.filter((a) =>
+    a.items.some(
+      (t) =>
+        t.kind === "Geometria" ||
+        t.kind === "Uso" ||
+        /Confirmar .*m²/.test(t.text),
+    ),
+  ).length;
+  $("review").textContent = urgent ? "Revisão · " + urgent : "Revisão";
+  $("estimate").disabled = !rooms.length;
+  $("estimate").title = rooms.length
+    ? "Estimar apenas " + m.nome
+    : "Adicione um ambiente";
+  $("estimate").lastChild.textContent =
+    tab === 4 && rooms.length ? "Estimar nº " + (active + 1) : "Estimar carga";
+  if (keep && $("baseOptions")?.open)
+    s = s.replace(
+      '<details id="baseOptions">',
+      '<details id="baseOptions" open>',
+    );
   const upper =
     tab === 2 || tab === 3 ? surface(levels, floor, active, true) : null;
   if (upper?.total)
@@ -616,6 +659,15 @@ function render(keep = false) {
   identity.textContent = m.nome;
   $("info").prepend(identity);
   if (tab === 0) {
+    $("profile").onchange = (e) =>
+      edit(
+        (r) => {
+          r.perfil = e.target.value;
+        },
+        -1,
+        true,
+      );
+    $("profile").value = kindOf(m);
     $("new").onclick = () => $("selectRoom").showModal();
     $("label").value = m.nome;
     $("label").onchange = (e) =>
@@ -662,14 +714,14 @@ function render(keep = false) {
     $("cut").style.display = "none";
   } else view.build(m, tab === 1 ? i : -1, j, cut);
 }
-$("quick").onclick = () => {
+function showSurvey() {
   spin(false);
   survey(state(), commit);
-};
-$("usage").onclick = () => {
+}
+function showUsage() {
   spin(false);
   usePanel(state(), commit);
-};
+}
 $("review").onclick = () => {
   spin(false);
   review(state(), {
@@ -678,13 +730,36 @@ $("review").onclick = () => {
       load(k, n);
       go(3);
     },
-    energy: () =>
-      energyPanel(state(), (c) => {
-        if (JSON.stringify(c) !== JSON.stringify(clima)) {
-          snapshot();
-          clima = c;
-        }
-      }),
+    energy: showEnergy,
+  });
+};
+function showEnergy() {
+  energyPanel(state(), (c) => {
+    if (JSON.stringify(c) !== JSON.stringify(clima)) {
+      snapshot();
+      clima = c;
+      render(true);
+    }
+  });
+}
+$("estimate").onclick = () => {
+  spin(false);
+  estimatePanel(state(), {
+    go: (action) =>
+      action === "energy"
+        ? showEnergy()
+        : action === "usage"
+          ? showUsage()
+          : $("review").click(),
+    store: (next) => {
+      snapshot();
+      levels = next.levels;
+      clima = next.clima;
+      rooms = levels[floor];
+      m = rooms[active];
+      render(true);
+      say("Ajustes salvos no projeto.");
+    },
   });
 };
 $("spin").onclick = () => spin(!moving);
@@ -769,6 +844,7 @@ for (let [nome, w, d, h] of [
   ["Sala de aula", 8, 7, 3.2],
   ["Laboratório", 9, 6, 3.5],
   ["Escritório", 6, 4, 3],
+  ["Biblioteca", 12, 8, 3.5],
 ]) {
   let b = document.createElement("button");
   b.className = "item";
@@ -776,7 +852,11 @@ for (let [nome, w, d, h] of [
     nome + "<small>" + [w, d, h].map(num).join(" × ") + " m</small>";
   b.onclick = () => {
     snapshot();
-    m = { ...room(w, d, h), nome };
+    m = {
+      ...room(w, d, h),
+      nome,
+      ...(nome === "Sala" ? {} : { perfil: kindOf({ nome }) }),
+    };
     rooms = layout([m]);
     levels = [rooms];
     clima = undefined;

@@ -1,3 +1,4 @@
+import { exposures, profileNames, kindOf, resolveUse } from "./defaults.js";
 import { area, edges, names } from "./footprint.js";
 import { contacts, projection, totals } from "./geometry.js";
 import { rnd, valid, metrics } from "./room.js";
@@ -31,6 +32,9 @@ export const fields = {
 const str = (x) => typeof x === "string" && x.length <= 500;
 const record = (x) => x && typeof x === "object" && !Array.isArray(x);
 export function validMeta(r) {
+  if (r.exposicao !== undefined && !exposures.includes(r.exposicao))
+    return false;
+  if (r.perfil !== undefined && !profileNames.includes(r.perfil)) return false;
   const u = r.uso;
   if (
     r.folgas !== undefined &&
@@ -81,7 +85,7 @@ export function validMeta(r) {
           (!["pessoas", "inicio", "fim"].includes(key) ||
             Number.isInteger(u[key]))),
     ) &&
-    !(u.inicio != null && u.fim != null && u.inicio >= u.fim)
+    !(u.inicio != null && u.fim != null && u.inicio === u.fim)
   );
 }
 export const blankUse = () => ({
@@ -256,7 +260,7 @@ export function changeReport(levels, k, next, active) {
     );
   return messages;
 }
-export function inspect(levels) {
+export function inspect(levels, target = 24) {
   const rows = [],
     all = levels.flat(),
     counts = new Map(),
@@ -266,17 +270,10 @@ export function inspect(levels) {
     if (r.uso?.zona) {
       const key = r.uso.zona;
       if (!zones.has(key)) zones.set(key, new Set());
+      const u = resolveUse(r, { target, activity: 120 }).u;
       zones
         .get(key)
-        .add(
-          [
-            r.uso.estado,
-            r.uso.temperatura,
-            r.uso.umidade,
-            r.uso.inicio,
-            r.uso.fim,
-          ].join("/"),
-        );
+        .add([u.estado, u.temperatura, u.umidade, u.inicio, u.fim].join("/"));
     }
   }
   levels.forEach((rs, k) => {
@@ -360,8 +357,11 @@ export function inspect(levels) {
             u[key] == null &&
             !(u.estado === uses[2] && ["temperatura", "umidade"].includes(key)),
         )
-      )
-        warn("Uso", "Perfil de uso incompleto");
+      ) {
+        const { missing } = resolveUse(r, { target, activity: 120 });
+        if (missing.length) warn("Uso", "Informar " + missing.join(", "));
+        else warn("Hipóteses", kindOf(r) + " · campos em branco usam padrões");
+      }
       if (u?.zona && zones.get(u.zona).size > 1)
         warn("Uso", "Metas ou horários diferentes na mesma zona");
       if ((u?.exaustao || 0) > (u?.reposicao || 0) + (u?.ar || 0))
@@ -495,7 +495,9 @@ export function batch(levels, keys, config) {
     rs.forEach((r, n) => {
       if (!selected.has(id(k, n)) || r.protegido) return;
       const prev = JSON.stringify(r);
+      if (config.perfil) r.perfil = config.perfil;
       if (config.number) {
+        r.perfil ??= kindOf(r);
         const prefix =
           config.prefix || r.nome.replace(/\s*\d+$/, "").trim() || "Sala";
         const key = k + "-" + prefix;
@@ -598,8 +600,8 @@ export function batch(levels, keys, config) {
   next.forEach(sync);
   return { next, changes };
 }
-export function diagnosis(levels) {
-  const rows = inspect(levels);
+export function diagnosis(levels, target = 24) {
+  const rows = inspect(levels, target);
   return {
     zonas: zonesReport(levels),
     revisao: rows.map(({ r, k, n, up, down, items }) => ({

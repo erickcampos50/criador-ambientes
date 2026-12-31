@@ -1,3 +1,5 @@
+import { resolveUse, kindOf, profileNames } from "../domain/defaults.js";
+import { climate } from "../domain/energy.js";
 import {
   sources,
   trust,
@@ -95,11 +97,19 @@ export function sheet(title, body, action, submit, wide = false) {
       msg.textContent = e.message;
     }
   };
+  form.addEventListener(
+    "invalid",
+    (e) => {
+      for (let a = e.target.parentElement; a && a !== form; a = a.parentElement)
+        if (a.tagName === "DETAILS") a.open = true;
+    },
+    true,
+  );
   dlg.showModal();
   return dlg;
 }
 export const number = (v) => (v === "" ? null : Number(v));
-export function usePanel({ levels, floor: k, active: n }, commit) {
+export function usePanel({ levels, floor: k, active: n, clima }, commit) {
   const r = levels[k][n],
     u = r.uso || blankUse();
   const z = zonesReport(levels).find((a) => a.zona === zone(r, k, n));
@@ -111,10 +121,29 @@ export function usePanel({ levels, floor: k, active: n }, commit) {
         .filter(Boolean),
     ),
   ];
+  const renderFields = (keys) =>
+    group(
+      keys.map((key) => {
+        const [label, min, max] = fields[key];
+        return input(
+          key,
+          label,
+          u[key],
+          min,
+          max,
+          ["pessoas", "inicio", "fim"].includes(key) ? 1 : "any",
+        );
+      }),
+    );
   const body =
     "<p>" +
     esc(r.nome) +
-    " · Ambientes com a mesma zona compartilham o controle térmico. Deixe a zona em branco para manter uma zona individual.</p>" +
+    " · O padrão aparece em cinza. Deixe vazio para recalcular ou digite zero para excluir uma contribuição.</p>" +
+    select("perfil", "Perfil de cálculo", profileNames, kindOf(r)) +
+    renderFields(["pessoas", "temperatura", "luz", "equip", "ar", "umidade"]) +
+    '<details id="operations"><summary>Horários, zona e ventilação</summary>' +
+    renderFields(["inicio", "fim", "exaustao", "reposicao"]) +
+    "<p>Fim menor que o início indica o dia seguinte. Uma zona em branco é individual.</p>" +
     group([
       input("zona", "Zona térmica", u.zona).replace(
         "<input",
@@ -124,25 +153,13 @@ export function usePanel({ levels, floor: k, active: n }, commit) {
     ]) +
     '<datalist id="zones">' +
     list.map((name) => '<option value="' + esc(name) + '"></option>').join("") +
-    "</datalist><h3>Ocupação e operação</h3><p>Informe potências totais simultâneas. Campo vazio significa desconhecido. Registre zero quando não houver contribuição. Use horas inteiras de 0 a 24 no mesmo dia.</p>" +
-    group(
-      Object.entries(fields).map(([key, [label, min, max]]) =>
-        input(
-          key,
-          label,
-          u[key],
-          min,
-          max,
-          ["inicio", "fim", "pessoas"].includes(key) ? 1 : "any",
-        ),
-      ),
-    ) +
+    "</datalist></details><details><summary>Fontes e observações</summary>" +
     input("notas", "Equipamentos, capelas e premissas", u.notas) +
     group([
       select("origem", "Fonte do perfil", sources, u.origem),
       select("confianca", "Confiança no uso", trust, u.confianca),
     ]) +
-    '<div class="summary">Zona atual · ' +
+    '</details><div class="summary">Zona atual · ' +
     esc(z.zona) +
     " · " +
     fmt(z.area) +
@@ -161,17 +178,41 @@ export function usePanel({ levels, floor: k, active: n }, commit) {
       )
       .join("<br>") +
     "</div>";
-  sheet("Uso e zona", body, "Aplicar", (v) => {
+  const dlg = sheet("Uso e zona", body, "Aplicar", ({ perfil, ...v }) => {
     const uso = { ...v, zona: v.zona.trim() };
     for (const key of Object.keys(fields)) uso[key] = number(v[key]);
     if (!validMeta({ ...r, uso }))
       throw Error(
-        "Confira o perfil. O horário final deve ser maior que o inicial.",
+        "Confira o perfil. Use horários diferentes para início e fim.",
       );
     const next = structuredClone(levels);
     next[k][n].uso = uso;
+    next[k][n].perfil = perfil;
     return commit(next);
   });
+  const form = dlg.querySelector("form");
+  function update() {
+    const v = Object.fromEntries(new FormData(form));
+    const uso = { ...u, estado: v.estado };
+    for (const key in fields) uso[key] = number(v[key]);
+    const defaults = resolveUse(
+      { ...r, uso, perfil: v.perfil },
+      clima || climate,
+    );
+    for (const key in fields) {
+      const value = defaults.u[key];
+      form.elements[key].placeholder = value == null ? "Informar" : fmt(value);
+    }
+    form.elements.estado.options[0].textContent =
+      "Padrão · " +
+      resolveUse({ ...r, perfil: v.perfil, uso: blankUse() }, clima || climate)
+        .u.estado;
+    form.elements.estado.options[0].value = "A confirmar";
+  }
+  form.oninput = update;
+  update();
+  if (resolveUse(r, clima || climate).missing.length)
+    dlg.querySelector("#operations").open = true;
 }
 export function survey({ levels, floor: k, active: n }, commit) {
   const r = levels[k][n],
@@ -219,7 +260,7 @@ export function survey({ levels, floor: k, active: n }, commit) {
       select("piso", "Piso", bases, r.piso),
       select("topo", "Cobertura", roofs, r.topo),
     ]) +
-    "<h3>O que há do outro lado</h3>" +
+    "<details id=neighbors><summary>Vizinhos e paredes</summary>" +
     group(
       faces.map((name, i) =>
         select("wall" + i, name, contact, r.paredes[i].contato),
@@ -231,11 +272,11 @@ export function survey({ levels, floor: k, active: n }, commit) {
       ["Manter", ...Object.keys(wallExamples)],
       "Manter",
     ) +
-    '<h3>Vãos</h3><div class="row">' +
+    '</details><h3>Vãos</h3><div class="row">' +
     select("face", "Parede", faces, faces[0]) +
     select("tipo", "Elemento", Object.keys(openingTypes), "Janela") +
     '<button type="button" class="plus-open">Adicionar</button></div><div class="apertures"></div>' +
-    "<h3>Registro da vistoria</h3>" +
+    "<details id=provenance><summary>Fontes, confiança e proteção</summary>" +
     group([
       select("todas", "Fonte das dimensões", ["Por campo", ...sources]),
       select("confianca", "Confiança nas medidas", trust, r.confianca),
@@ -250,7 +291,7 @@ export function survey({ levels, floor: k, active: n }, commit) {
     input("observacao", "Referência, hipótese ou dúvida", r.observacao) +
     '<label class="tick"><input type="checkbox" name="protegido" ' +
     (r.protegido ? "checked" : "") +
-    ">Preservar este ambiente nas ações em lote</label>";
+    ">Preservar este ambiente nas ações em lote</label></details>";
   let index = 0;
   const dlg = sheet("Vistoria rápida", body, "Salvar vistoria", (v) => {
     const next = structuredClone(levels),

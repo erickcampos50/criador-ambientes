@@ -59,7 +59,8 @@ try {
     true,
   );
   await dims.nth(1).fill("4.2");
-  await click("Editar parede da frente →");
+  await click("Paredes");
+  await click("Frente");
   assert.match(await info(), /23,1 m²/);
   await click("+ Janela");
   await click("Propriedades térmicas ↗");
@@ -155,6 +156,7 @@ try {
   await t.getByLabel("Ala esq. (m)").blur();
   assert.match(await info(), /28,5 m²/);
   await screen("U");
+  await t.locator("#baseOptions summary").tap();
   await click("Piso · propriedades térmicas ↗");
   await t.locator("#composition summary").tap();
   await t.locator("#composition input").fill("Laje teste");
@@ -229,7 +231,8 @@ try {
   assert.equal((await snapshot()).resumo[1].area, 56);
   await t.evaluate(() => localStorage.clear());
   await t.reload();
-  await click("Editar parede da frente →");
+  await click("Paredes");
+  await click("Frente");
   await screen("parede51");
   await click("+ Vão livre");
   assert.doesNotMatch(await panel(), /Propriedades térmicas/);

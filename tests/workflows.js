@@ -61,21 +61,61 @@ try {
         ),
       ),
     );
+  for (const width of [320, 390, 1280]) {
+    await t.setViewportSize({ width, height: width === 320 ? 660 : 844 });
+    await t.locator("#estimate").tap();
+    await checkWidth();
+    assert.ok(
+      (await dialog.locator(".resultBox").innerText()).includes("BTU/h"),
+    );
+    await dialog.locator(".backbtn").tap();
+  }
+  await t.setViewportSize({ width: 390, height: 844 });
+  await t.locator("#profile").selectOption("Sala de aula");
+  await t.locator("#estimate").tap();
+  const calc = dialog.locator(".resultBox");
+  const base = await calc.innerText();
+  await click("Com sol");
+  assert.notEqual(await calc.innerText(), base);
+  await t.locator("#adjust summary").tap();
+  await field("pessoas").fill("0");
+  await field("ar").fill("0");
+  await field("exposicao").selectOption("Frente e faces com janela");
+  await click("Salvar ajustes no projeto");
+  const rapid = (await snapshot()).levels[0][0];
+  assert.equal(rapid.uso.pessoas, 0);
+  assert.equal(rapid.uso.ar, 0);
+  assert.equal(rapid.exposicao, "Frente e faces com janela");
+  assert.ok(rapid.uso.luz == null);
+  await click("Desfazer");
+  assert.equal((await snapshot()).levels[0][0].uso, undefined);
+  await t.locator("#profile").selectOption("Laboratório");
+  await t.locator("#estimate").tap();
+  assert.match(await dialog.innerText(), /equipamentos/);
+  assert.doesNotMatch(await calc.innerText(), /BTU/);
+  await dialog.locator("[data-goto=usage]").tap();
+  await field("equip").fill("600");
+  await dialog.locator(".backbtn").tap();
+  await click("Desfazer");
+  await click("Desfazer");
   await click("Vistoria rápida");
   await field("nome").fill("Quarto");
   await field("largura").fill("3.6");
   await field("profundidade").fill("3.2");
   await field("altura").fill("2.7");
   await field("azimute").fill("270");
+  await t.locator("#neighbors summary").tap();
   await field("wall0").selectOption("Exterior");
   await field("piso").selectOption("Solo");
   await t.locator(".plus-open").tap();
   await field("o0-fonteMedida").selectOption("Projeto");
+  await t.locator("#provenance > summary").tap();
   await field("todas").selectOption("Medido");
   await screen("vistoria");
   await checkWidth();
   await click("Salvar vistoria");
   await click("Uso e zona");
+  await t.locator("#operations summary").tap();
   await field("zona").fill("Dormitórios");
   await field("estado").selectOption("Climatizado");
   for (const [k, v] of Object.entries({
@@ -97,7 +137,7 @@ try {
   await t.locator("#all").tap();
   await screen("revisao");
   await checkWidth();
-  await t.locator("#batch summary").tap();
+  await t.locator("#batch > summary").tap();
   await field("number").check();
   await field("prefix").fill("Dormitório");
   await click("Conferir e aplicar");

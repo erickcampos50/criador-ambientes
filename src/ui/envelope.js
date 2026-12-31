@@ -371,7 +371,7 @@ export function wallPanel(
         : breakdown(ctx, i).map(note).join(""));
     let pos = s.indexOf("<h2>"),
       end = s.indexOf("</h2>", pos) + 5;
-    s = s.slice(0, end) + link + s.slice(end);
+    s = o ? s.slice(0, end) + link + s.slice(end) : s + link;
   }
 
   return s;
